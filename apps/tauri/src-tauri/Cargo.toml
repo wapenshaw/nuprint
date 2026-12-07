@@ -17,7 +17,7 @@ name = "nuprint_desktop_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
-tauri-build = { version = "=2.7.4", features = [] }
+tauri-build = { version = "=2.8.0", features = [] }
 
 [dependencies]
 nuprint-core.workspace = true
@@ -26,16 +26,9 @@ nuprint-transport.workspace = true
 
 serde.workspace = true
 serde_json.workspace = true
-tauri = { version = "=2.12.5", features = ["image-png"] }
-tauri-plugin-dialog = "=2.8.4"
+tauri = { version = "=2.13.0", features = ["image-png"] }
+tauri-plugin-dialog = "=2.9.0"
 tauri-plugin-updater = { version = "=2.14.1", default-features = false, features = ["rustls-tls", "zip"] }
-# Older tauri releases did not compile against newer sibling crates (semver-compatible on
-# paper, API-incompatible in practice). Pin the exact family it was released with.
-tauri-codegen = "=2.7.4"
-tauri-macros = "=2.7.4"
-tauri-runtime = "=2.12.2"
-tauri-runtime-wry = "=2.12.3"
-tauri-utils = "=2.10.2"
 tokio.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
@@ -50,3 +43,14 @@ windows-sys = { version = "=0.61.2", features = ["Win32_Foundation", "Win32_Stor
 objc2 = "=0.6.5"
 objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSApplication", "NSImage", "NSResponder"] }
 objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSData"] }
+
+# Older tauri releases did not compile against newer sibling crates (semver-compatible on
+# paper, API-incompatible in practice). Pin the exact family it was released with. These only
+# pin versions, so they sit in a never-built target table, as Cargo's `unused_dependencies` lint
+# recommends for pins.
+[target.'cfg(false)'.dependencies]
+tauri-codegen = "=2.8.0"
+tauri-macros = "=2.8.0"
+tauri-runtime = "=2.13.0"
+tauri-runtime-wry = "=2.13.0"
+tauri-utils = "=2.11.0"
