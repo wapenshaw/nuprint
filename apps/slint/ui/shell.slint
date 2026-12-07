@@ -115,11 +115,13 @@ component PrinterMenu inherits Rectangle {
             VerticalLayout {
                 padding: 6px;
                 spacing: 2px;
-                if Data.printers.length > 0: FieldLabel {
-                    text: "Print to";
-                    height: 26px;
-                    x: 8px;
-                    vertical-alignment: center;
+                if Data.printers.length > 0: HorizontalLayout {
+                    padding-left: 8px;
+                    FieldLabel {
+                        text: "Print to";
+                        height: 26px;
+                        vertical-alignment: center;
+                    }
                 }
                 for printer in Data.printers: Rectangle {
                     height: 46px;

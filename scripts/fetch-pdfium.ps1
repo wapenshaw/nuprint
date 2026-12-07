@@ -2,7 +2,7 @@
 .SYNOPSIS
   Download the pinned PDFium build (bblanchon/pdfium-binaries) into vendor/pdfium/<platform>/.
 .DESCRIPTION
-  Pinned to chromium/7881, the release that pdfium-render 0.9.x binds with its `pdfium_latest`
+  Pinned to chromium/8179, the release that pdfium-render 0.9.7 binds with its `pdfium_latest`
   feature. The archive SHA-256 is verified before extraction. Result on Windows:
   vendor/pdfium/win-x64/bin/pdfium.dll (plus LICENSE and include/).
 .PARAMETER Platform
@@ -16,14 +16,14 @@ param(
 )
 $ErrorActionPreference = "Stop"
 
-$Tag = "chromium/7881"
+$Tag = "chromium/8179"
 $Hashes = @{
-    "win-x64"     = "73cc0de638ac2095e7445bf56a38200a5b7c7ca0e9f4ba144598f2457377ac08"
-    "win-arm64"   = "d3035d4d2cacac6ecd1a2ece197a3d702a1b2a58466276b9f870b8cb278a9d84"
-    "mac-arm64"   = "52e94ca5aa8847934330daf3f8150c190682c5ca93831468794f8b90d4392e40"
-    "mac-x64"     = "6dedf83990e0e3d6b7c93c9e7589c5a126b0ae14b7464d76120cff7a26afb18b"
-    "linux-x64"   = "1470e21b8b4a3b4ad7f85684e2da11d94f3b69a86d81dee11b9b6709d927ac1d"
-    "linux-arm64" = "ee7f7b7d5468958336a818c1cd580bdd20972846b7377b13f9a923d92d1d4674"
+    "win-x64"     = "836a77c9053f624839c66010cddea7b675628a36b8831d2330178bb169d241b6"
+    "win-arm64"   = "9c659bf0cd9bdefcbf7ec0e4b1675c2961e0fdfd4ce097b411efd9742832fe06"
+    "mac-arm64"   = "44b7c6f55dd33454d0909728bd0adf6c86a8e141b36f07a6b6f50e228e1dfb46"
+    "mac-x64"     = "b29bbfe37efcad5b443fa3556c0485ec96fc1992d5b19d84df49d48fbed1d0d2"
+    "linux-x64"   = "b4766a6bf2856efbcc6c3cc7d6ae9022bdc6bb36ddc1acdd92d1f1873f773f4b"
+    "linux-arm64" = "18bb6d568257b28d14f6c3b8bfb48caf73d4615b319ca4d43b424c2a03431d9f"
 }
 if (-not $Hashes.ContainsKey($Platform)) {
     throw "Unknown platform '$Platform'. Choose one of: $($Hashes.Keys -join ', ')"

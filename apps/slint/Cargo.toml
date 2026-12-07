@@ -20,25 +20,25 @@ nuprint-core.workspace = true
 nuprint-render.workspace = true
 nuprint-transport.workspace = true
 
-base64 = "0.22"
+base64 = "0.23"
 cargo-packager-updater = "0.2.3"
 image.workspace = true
 # Checks the version an update was signed for, which cargo-packager-updater does not.
-minisign-verify = "0.2.5"
+minisign-verify = "0.3.0"
 # GTK dialogs on Linux, as the Tauri app's dialog plugin uses: rfd refuses to build with both GTK and
 # its default XDG portal backend, which a workspace-wide build would otherwise ask for.
-rfd = { version = "0.17", default-features = false, features = ["gtk3"] }
+rfd = { version = "0.18", default-features = false, features = ["gtk3"] }
 serde.workspace = true
 serde_json.workspace = true
 # Skia rasterises text with the platform's own engine (DirectWrite, Core Text, FreeType), as the
 # Tauri app's web view does. `unstable-winit-030` gives access to window events (see main.rs).
-slint = { version = "1.18.1", default-features = false, features = ["std", "backend-winit", "renderer-skia", "accessibility", "compat-1-2", "unstable-winit-030"] }
+slint = { version = "1.19.1", default-features = false, features = ["std", "backend-winit", "renderer-skia", "accessibility", "compat-1-2", "unstable-winit-030"] }
 tokio.workspace = true
 uuid.workspace = true
 webbrowser = "1.2"
 
 [build-dependencies]
-slint-build = "1.18.1"
+slint-build = "1.19.1"
 
 # Installers built with cargo-packager (`cargo packager -p nuprint-slint --release`), as a
 # preview beside the Tauri app's. Paths are relative to this folder. The release workflow stages

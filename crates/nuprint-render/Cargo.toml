@@ -19,7 +19,7 @@ pdfium-render.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 png = "0.18.1"
-unicode-script = "0.5.8"
+unicode-script = "0.5.9"
 
 [dev-dependencies]
 serde_json.workspace = true
