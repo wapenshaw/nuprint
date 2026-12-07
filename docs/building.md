@@ -4,7 +4,7 @@ NuPrint is a **Rust + Tauri 2** desktop app plus a `nuprint` command-line tool. 
 
 ## Requirements
 
-Rust 1.99 (installed automatically from `rust-toolchain.toml` by rustup), Node.js 26+, and on Linux the [Tauri system packages](https://tauri.app/start/prerequisites/) plus BlueZ.
+Rust 1.100 (installed automatically from `rust-toolchain.toml` by rustup), Node.js 26+, and on Linux the [Tauri system packages](https://tauri.app/start/prerequisites/) plus BlueZ.
 
 ## Desktop app
 
