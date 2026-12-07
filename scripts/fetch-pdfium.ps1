@@ -8,7 +8,7 @@
 .PARAMETER Platform
   win-x64 (default), win-arm64, mac-arm64, mac-x64, linux-x64, linux-arm64.
 .PARAMETER Force
-  Re-download even if the library is already present.
+  Re-download even if this pinned build is already present.
 #>
 param(
     [string]$Platform = "win-x64",
@@ -36,8 +36,11 @@ $Library = switch -Wildcard ($Platform) {
     "mac-*"   { Join-Path $Dest "lib/libpdfium.dylib" }
     default   { Join-Path $Dest "lib/libpdfium.so" }
 }
-if ((Test-Path $Library) -and -not $Force) {
-    Write-Host "PDFium already present: $Library"
+# Skip only an install of this pinned build; one from an older pin is replaced.
+$Stamp = "bblanchon/pdfium-binaries $Tag ($Platform)"
+$StampFile = Join-Path $Dest "VERSION.txt"
+if ((Test-Path $Library) -and (Test-Path $StampFile) -and ((Get-Content -Raw $StampFile).Trim() -eq $Stamp) -and -not $Force) {
+    Write-Host "PDFium $Tag already present: $Library"
     exit 0
 }
 
@@ -65,7 +68,7 @@ try {
     if (Test-Path $Dest) { Remove-Item -Recurse -Force $Dest }
     New-Item -ItemType Directory -Path (Split-Path -Parent $Dest) -Force | Out-Null
     Move-Item $Extract $Dest
-    Set-Content -Path (Join-Path $Dest "VERSION.txt") -Value "bblanchon/pdfium-binaries $Tag ($Platform)"
+    Set-Content -Path $StampFile -Value $Stamp
     if (-not (Test-Path $Library)) { throw "Expected library not found after extraction: $Library" }
     Write-Host "PDFium $Tag installed: $Library"
 }
