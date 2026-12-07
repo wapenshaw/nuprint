@@ -20,14 +20,14 @@ nuprint-core.workspace = true
 nuprint-render.workspace = true
 nuprint-transport.workspace = true
 
-base64 = "0.22"
+base64 = "0.23"
 cargo-packager-updater = "0.2.3"
 image.workspace = true
 # Checks the version an update was signed for, which cargo-packager-updater does not.
-minisign-verify = "0.2.5"
+minisign-verify = "0.3.0"
 # GTK dialogs on Linux, as the Tauri app's dialog plugin uses: rfd refuses to build with both GTK and
 # its default XDG portal backend, which a workspace-wide build would otherwise ask for.
-rfd = { version = "0.17", default-features = false, features = ["gtk3"] }
+rfd = { version = "0.18", default-features = false, features = ["gtk3"] }
 serde.workspace = true
 serde_json.workspace = true
 # Skia rasterises text with the platform's own engine (DirectWrite, Core Text, FreeType), as the

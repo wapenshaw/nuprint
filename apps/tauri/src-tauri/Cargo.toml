@@ -17,7 +17,7 @@ name = "nuprint_desktop_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
-tauri-build = { version = "=2.7.4", features = [] }
+tauri-build = { version = "=2.8.0", features = [] }
 
 [dependencies]
 nuprint-core.workspace = true
@@ -26,16 +26,16 @@ nuprint-transport.workspace = true
 
 serde.workspace = true
 serde_json.workspace = true
-tauri = { version = "=2.12.5", features = ["image-png"] }
-tauri-plugin-dialog = "=2.8.4"
+tauri = { version = "=2.13.0", features = ["image-png"] }
+tauri-plugin-dialog = "=2.9.0"
 tauri-plugin-updater = { version = "=2.14.1", default-features = false, features = ["rustls-tls", "zip"] }
 # Older tauri releases did not compile against newer sibling crates (semver-compatible on
 # paper, API-incompatible in practice). Pin the exact family it was released with.
-tauri-codegen = "=2.7.4"
-tauri-macros = "=2.7.4"
-tauri-runtime = "=2.12.2"
-tauri-runtime-wry = "=2.12.3"
-tauri-utils = "=2.10.2"
+tauri-codegen = "=2.8.0"
+tauri-macros = "=2.8.0"
+tauri-runtime = "=2.13.0"
+tauri-runtime-wry = "=2.13.0"
+tauri-utils = "=2.11.0"
 tokio.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
@@ -43,7 +43,7 @@ webbrowser = "1.2"
 
 [target.'cfg(windows)'.dependencies]
 # To tell a Microsoft Store (MSIX) install, which the Store updates. The version tauri already uses.
-windows-sys = { version = "=0.61.2", features = ["Win32_Foundation", "Win32_Storage_Packaging_Appx"] }
+windows-sys = { version = "=0.101.0", features = ["Win32_Foundation", "Win32_Storage_Packaging_Appx"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # AppKit, to show the app icon chosen in the header in the Dock. The versions tauri already uses.
