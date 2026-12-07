@@ -43,8 +43,10 @@ esac
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 dest="$root/vendor/pdfium/$platform"
-if [ -f "$dest/$lib" ] && [ "$force" -eq 0 ]; then
-  echo "PDFium already present: $dest/$lib"
+# Skip only an install of this pinned build; one from an older pin is replaced.
+stamp="bblanchon/pdfium-binaries $TAG ($platform)"
+if [ -f "$dest/$lib" ] && [ "$(cat "$dest/VERSION.txt" 2>/dev/null)" = "$stamp" ] && [ "$force" -eq 0 ]; then
+  echo "PDFium $TAG already present: $dest/$lib"
   exit 0
 fi
 
@@ -69,6 +71,6 @@ tar -xzf "$work/pdfium.tgz" -C "$work/extract"
 rm -rf "$dest"
 mkdir -p "$(dirname "$dest")"
 mv "$work/extract" "$dest"
-echo "bblanchon/pdfium-binaries $TAG ($platform)" > "$dest/VERSION.txt"
+echo "$stamp" > "$dest/VERSION.txt"
 [ -f "$dest/$lib" ] || { echo "Expected library not found after extraction: $dest/$lib" >&2; exit 1; }
 echo "PDFium $TAG installed: $dest/$lib"
