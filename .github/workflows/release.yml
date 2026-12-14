@@ -407,9 +407,11 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
   # nuprint.app links to the newest published release and shows its changelog;
-  # redeploy it now that this one is out.
+  # redeploy it now that this one is out. always(): a manual rebuild skips
+  # release-please, which would skip this too.
   site:
     needs: publish
+    if: always() && needs.publish.result == 'success'
     uses: ./.github/workflows/site.yml
     permissions:
       contents: read
