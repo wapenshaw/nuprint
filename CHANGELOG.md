@@ -5,6 +5,18 @@ do not edit it by hand. Versions follow semver and match the workspace
 `version` in `Cargo.toml`, `apps/desktop/package.json` and
 `apps/desktop/src-tauri/tauri.conf.json`.
 
+## [1.5.0](https://github.com/wapenshaw/nuprint/compare/v1.4.0...v1.5.0) (2026-12-14)
+
+
+### Features
+
+* **desktop:** replace the tauri and slint apps with a gpui app ([5121e10](https://github.com/wapenshaw/nuprint/commit/5121e106c2b46680fcdfe6964fdbe0e685757225))
+
+
+### Bug Fixes
+
+* **scripts:** refetch pdfium when its pinned build changes ([da53880](https://github.com/wapenshaw/nuprint/commit/da53880bc47082f925ad3a434d42293a09a27b39))
+
 ## [1.4.0](https://github.com/wapenshaw/nuprint/compare/v1.3.2...v1.4.0) (2026-11-01)
 
 
