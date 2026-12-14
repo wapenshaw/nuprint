@@ -2,7 +2,7 @@
 
 Status: **deferred beyond V1; no release assigned**. Revisit only as a separately requested task. This document preserves research and possible future requirements; nothing here is a V1 implementation or release criterion. No Windows printer queue is installed by NuPrint today. Sources checked 2026-10-12; recheck platform APIs when this work resumes.
 
-V1 is defined by the [product specification](../app-spec.md) and [Rust + Tauri specification](../rust-tauri-spec.md): direct Bluetooth printing from NuPrint's app and CLI, with its own internal job queue. Standard Windows Print-dialog integration is separate future work.
+V1 is defined by the [product specification](../app-spec.md) and [Rust desktop specification](../rust-desktop-spec.md): direct Bluetooth printing from NuPrint's desktop app and CLI, with its own internal job queue. Standard Windows Print-dialog integration is separate future work.
 
 ## Tradeoffs for an ordinary user
 
@@ -29,7 +29,7 @@ Do not advertise it as a faster printer or a way to improve the physical head's 
 
 A Windows application offers a printer named NuPrint. Selecting it submits the requested pages and copies to the same local preview/queue service used by the desktop editor, which renders and sends SC03h BLE packets. The Bluetooth printer itself is not an IPP printer based on the evidence collected here.
 
-Keep any future integration optional. A failure or unsupported Windows version must leave the Rust + Tauri direct desktop app working. The Python application remains the current implementation; the Rust backend is specified for V1, while this queue adapter is deferred.
+Keep any future integration optional. A failure or unsupported Windows version must leave the Rust direct desktop app working. The Python proof of concept is retained as a protocol reference; this queue adapter is deferred.
 
 ## Preferred feasibility study: Print Support App virtual printer
 

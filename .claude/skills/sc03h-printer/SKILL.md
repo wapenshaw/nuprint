@@ -12,7 +12,7 @@ Read the reference relevant to the task:
 - [Protocol and evidence](../../../docs/protocol.md): packet formats, model values, CRC, pixel order, flow/status meanings and captured replies. Read before modifying transport or encoding.
 - [Printer interaction guide](../../../docs/printer-interaction.md): CLI/Python operations, connection lifecycle and bounded hardware verification.
 - [Technical specification](../../../docs/technical-spec.md): current module ownership and the proposed job-queue/render contracts. Read for structural changes.
-- [Rust + Tauri specification](../../../docs/rust-tauri-spec.md) and [printer support contract](../../../docs/printer-support.md): read for porting or adding printer profiles. SC03h-specific defaults must not become global defaults for other models.
+- [Rust desktop specification](../../../docs/rust-desktop-spec.md) and [printer support contract](../../../docs/printer-support.md): read for porting or adding printer profiles. SC03h-specific defaults must not become global defaults for other models.
 - [Validation plan](../../../docs/validation.md): offline checks, physical test cases and evidence recording.
 
 ## Procedure

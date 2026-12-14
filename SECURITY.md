@@ -6,7 +6,7 @@ Please report security problems privately through GitHub's [private vulnerabilit
 
 Things worth reporting include:
 
-- A way for the desktop frontend to reach files, Bluetooth or commands beyond the app's capabilities.
+- Unauthorized access to files, Bluetooth operations or commands outside the desktop app's intended behavior.
 - A crafted image or PDF that crashes or takes over the renderer.
 - Personal data (document content, PDF passwords, printer names or addresses) that is stored or exported when it shouldn't be, or a diagnostics export that is not redacted when it should be.
 

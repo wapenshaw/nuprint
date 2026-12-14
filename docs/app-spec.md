@@ -1,6 +1,6 @@
 # NuPrint cross-platform application specification
 
-Status: Rust + Tauri V1 in progress: printing text, pictures and single PDF pages, the job queue, saved printers and diagnostics are implemented (Windows dev build); designs/templates, multi-page ranges and packaging are pending. Grounded in the working Python v0.1 client. Updated 2026-10-12. See [Rust + Tauri architecture and migration](rust-tauri-spec.md) and [multi-printer support](printer-support.md).
+Status: the Rust CLI and the single GPUI desktop app are implemented for text, image and PDF previews, the durable queue, saved printers and diagnostics. The current Windows development build was exercised on 2026-12-14; packaging, the updater install path, macOS and Linux remain unverified. Designs/templates and additional workflow features below are proposals. Grounded in the Python v0.1 client and current Rust behavior. See the [Rust desktop specification](rust-desktop-spec.md) and [multi-printer support](printer-support.md).
 
 ## Product outcome
 
@@ -12,18 +12,18 @@ No account, subscription or network connection is required for normal editing an
 
 ## Current baseline and planned releases
 
-| Capability | v0.1 now | Planned destination |
+| Capability | Current behavior | Planned destination |
 | --- | --- | --- |
-| Direct BLE discovery/status/printing | Implemented; one unit verified | Harden and retain |
+| Direct BLE discovery/status/printing | Implemented; current desktop app checked on one unit in a Windows development build; paper output unconfirmed | Verify packaged releases and other platforms |
 | Text, image and one PDF page | Implemented | Editing, page ranges and batch jobs |
 | Exact bitmap preview, PNG export, darkness | Implemented | Zoom, physical sizing, crop, presets |
 | Cancel current transfer | Implemented | Queue-aware cancellation and recovery |
 | Adjustable post-print feed | Implemented: SC03h 0–12 nominal mm; reduced feed awaits paper calibration | Profile-specific control, saved per printer |
-| Rust + Tauri desktop on three OS families | Not implemented | M0–M2 parity and platform validation |
-| Saved printer choice, preferences | Not implemented | M3 |
-| Durable queue and job history | Not implemented | M3 |
+| Single Rust desktop app using GPUI | Windows development build exercised; other platforms and release installers unverified | Verify packaging, updates and platform behavior |
+| Saved printer choice, preferences | Implemented | Continue platform and migration validation |
+| Durable queue and job history | Implemented | Preserve safe restart and uncertainty behavior |
 | Templates, QR/barcodes, reusable designs | Not implemented | M3 |
-| Multiple model/protocol profiles | SC03h only | M4: second physical model and extension acceptance |
+| Multiple model/protocol profiles | SC03h verified protocol, with 34 experimental profiles | M4: verify another physical model and extension acceptance |
 | Gap-sensing die-cut labels | Not implemented | Profile-specific feature after hardware evidence |
 
 ## Primary workflows
@@ -119,16 +119,15 @@ Reject exceeding limits with a useful message before allocating the full raster 
 
 Persist preferences/designs locally. Do not upload images, text, PDF contents or Bluetooth identifiers. Diagnostic export excludes print content by default and lets the user review identifying fields. No cloud telemetry is required for V1.
 
-Ship native packages built and tested for each target: Windows installer, macOS app/DMG and supported Linux package(s). Preserve user designs during upgrades and present an explicit choice for data deletion during uninstall. Signing/notarization and release distribution require configured publisher identities; do not label unsigned artifacts as signed or trusted. The Rust release does not require Python.
+The desktop app is in `apps/desktop` (`nuprint-desktop`) and uses the NuPrint data directories documented in [app details](app-details.md#data-storage-and-multiple-windows). Release packages use cargo-packager for NSIS, DMGs, `.deb` and AppImage, cargo-generate-rpm for RPM, and `scripts/package-msix.ps1` for the Store package. Preserve user data through upgrades; do not label unsigned artifacts as signed or trusted. The shipped Rust app does not require Python.
 
 ## Delivery plan and exit criteria
 
-### M0–M2: Rust port and desktop parity
+### Desktop implementation and remaining validation
 
-- Create the Rust workspace and TypeScript/React Tauri shell; retain the runnable Python reference.
-- Port pure SC03h protocol behavior and compare packet vectors for identical bitmap inputs.
-- Restore text/image/PDF preview, diagnostics, printing and cancellation with Rust-owned rendering.
-- Exit: build and packaged short-print evidence on Windows, macOS and Linux; no Python runtime in the shipped app.
+- Keep the Rust workspace and GPUI desktop app as the only desktop UI; retain the runnable Python protocol reference.
+- Preserve SC03h packet parity and keep rendering, queue state and printer I/O in Rust.
+- Verify packaged short-print behavior on Windows, macOS and Linux; no Python runtime is required by the shipped app.
 
 ### M3: everyday printing and reusable layouts
 

@@ -34,7 +34,7 @@ Sections are `preview`, `burst`, `admission`, `exec`, `store`, `logging` and `sh
 - **Execution.** Runs on a current-thread Tokio runtime with paused virtual time, so pacing and ready-poll sleeps cost no real time. The wall time is the CPU work of planning, encoding, the mock exchange, status handling and persistence.
 - **Memory.** Process working set and peak working set from `K32GetProcessMemoryInfo` (Windows) or `/proc/self/status` (Linux).
 - **Async scheduling delay.** An OS thread spin-waits a precise 1 ms tick and sends it to a Tokio task; the delay is how long after the tick the task ran. (`tokio::time::sleep(1ms)` cannot be used on Windows: timers resolve to about 15.6 ms.)
-- **Not instrumented.** Mutex wait and hold times inside the store are not measured because that needs a change to `service.rs`; call latency and scheduling delay stand in. Encoder call counts are read from the code, not counted. The Slint model-update path and a real `tracing` subscriber were not measured.
+- **Not instrumented.** Mutex wait and hold times inside the store are not measured because that needs a change to `service.rs`; call latency and scheduling delay stand in. Encoder call counts are read from the code, not counted. The UI model-update path and a real `tracing` subscriber were not measured.
 
 ## Results
 
@@ -176,7 +176,7 @@ These are inferences from the numbers above, not verified outcomes. Set workload
 
 - A single store call is short: `list_jobs` takes 0.04 ms empty, 0.6 to 0.7 ms with 100 queued jobs and 1.4 to 2.0 ms with a 200-job result. `enqueue` takes about 2 ms and up to 6 ms for 20 copies of a 4,000-row page. At human-scale call rates that is unlikely to matter.
 - Under sustained contention, direct calls from async tasks do delay other tasks measurably on a 2-worker runtime: p95 6 ms and max 12 ms against 0.03 ms and 0.13 ms idle. Wrapping calls in `spawn_blocking` removes that delay (p99 0.05 ms) but moves it into call latency (median 7.7 to 9 ms) and halves churn throughput, because the store is a single serialised mutex either way. So `spawn_blocking` protects the runtime and UI threads; it does not make the store faster.
-- Whether this is worth doing depends on who calls the store: it matters for a frame-rate-sensitive UI thread that calls per event, not for a quiet runtime. The Slint event/model path was not measured, so that question stays open. A target such as "heartbeat p99 under 1 ms while four list loops and two churn loops run" is testable with this harness.
+- Whether this is worth doing depends on who calls the store: it matters for a frame-rate-sensitive UI thread that calls per event, not for a quiet runtime. The desktop UI's event path was not measured, so that question stays open. A target such as "heartbeat p99 under 1 ms while four list loops and two churn loops run" is testable with this harness.
 - Mutex hold and wait times need an instrumentation hook, which this step deliberately did not add to `service.rs`.
 - Shutdown is cheap (0.03 ms idle, about 62 ms with a mock transfer, owner lock free about 2 ms later). The shared shutdown contract from this step can be adopted without concern for these paths; the 50 ms poll granularity is the only visible cost.
 
@@ -184,7 +184,7 @@ These are inferences from the numbers above, not verified outcomes. Set workload
 
 - File logging costs about 115 µs per line on the calling thread (p95 210 to 380 µs, p99 about 500 µs, occasional 8 to 10 ms), against 0.2 µs for the in-memory path. The cost is stat + open + append + close every line. A job produces a handful of lines, so the steady cost is small, but diagnostic bursts of thousands of lines cost seconds of producer time (60,000 lines took 8 to 9.5 s), and any caller on a UI thread pays it directly.
 - Rotation works and is not a latency cliff, but it keeps a single previous file and overwrites it. A persistent writer with a bounded channel could aim for a producer p99 of a few microseconds, with dropped-record counts and explicit flush on shutdown. The harness's logging section is the baseline for that comparison.
-- Not measured: a real `tracing` subscriber, a failing or slow disk, and Slint's UI update cost per log event.
+- Not measured: a real `tracing` subscriber, a failing or slow disk, and the desktop UI's update cost per log event.
 
 ### Step 6, reusing page plans across copies
 
@@ -237,9 +237,9 @@ A later pass (two runs, after the review fixes of 2026-10-29) also counted what 
 
 Every picture and PDF page used to be copied to RGBA before being reduced to grey. Eight-bit images are now read where they are and an opaque grey one is used as is; 16-bit and float images still take the copy. A unit test checks that every pixel format gives the same grey values as the RGBA path.
 
-### Slint activity log (`fa65a47`)
+### Activity-log UI measurements (`fa65a47`)
 
-Measured in the release Slint app with temporary instrumentation (not committed): the Diagnostics screen open, lines sent through `AppService::log` from another thread, and a 5 ms timer on the UI thread recording how late it fired. Two runs each.
+Measured in a release desktop build with temporary instrumentation (not committed): the Diagnostics screen open, lines sent through `AppService::log` from another thread, and a 5 ms timer on the UI thread recording how late it fired. Two runs each.
 
 | Lines | UI timer late p95 ms, before | after | max ms, before | after |
 | --- | ---: | ---: | ---: | ---: |
@@ -247,11 +247,11 @@ Measured in the release Slint app with temporary instrumentation (not committed)
 
 A burst of 500 lines was in the model within one 5 ms tick, against about 82 ms before; that run stopped as soon as the last line arrived, so the frame drawing it is not in the figure.
 
-Before, each line rebuilt all 500 rows (and the facts beside them); Slint only re-laid them out once per frame, so a burst cost one or two slow frames, while a steady stream cost a slow frame for every frame. Now the UI thread appends the lines that arrived since its last turn to the existing rows and drops the oldest past 500.
+Before, each line rebuilt all 500 rows (and the facts beside them); the view laid them out once per frame, so a burst cost one or two slow frames, while a steady stream cost a slow frame for every frame. Now the UI thread appends the lines that arrived since its last turn to the existing rows and drops the oldest past 500.
 
 ## Decisions from the measurements
 
-- **Step 3, storage boundary: no dedicated store worker.** A single store call measured 0.04 to 2 ms, and admission about 2 ms (6 ms for 20 copies of a 4,000-row page). Only sustained contention on a 2-worker runtime delayed other tasks (p95 6 ms), and moving calls into `spawn_blocking` traded that for 8 to 9 ms of call latency and half the churn throughput, because the store is one serialised connection either way. So store calls stay synchronous behind the mutex. Offloading would protect the runtime under contention, at the cost of slower calls; the decision is that the expected workload does not justify a dedicated worker, not that offloading gains nothing. These numbers come from one fast Windows PC and do not bound a slow disk or a low-end Linux machine. File I/O, which has no such bound (a slow or network disk), moved to blocking threads instead. The Slint UI thread was not profiled; its store reloads now run off that thread, so the remaining UI-thread store work is single calls such as selecting a printer or enqueueing.
+- **Step 3, storage boundary: no dedicated store worker.** A single store call measured 0.04 to 2 ms, and admission about 2 ms (6 ms for 20 copies of a 4,000-row page). Only sustained contention on a 2-worker runtime delayed other tasks (p95 6 ms), and moving calls into `spawn_blocking` traded that for 8 to 9 ms of call latency and half the churn throughput, because the store is one serialised connection either way. So store calls stay synchronous behind the mutex. Offloading would protect the runtime under contention, at the cost of slower calls; the decision is that the expected workload does not justify a dedicated worker, not that offloading gains nothing. These numbers come from one fast Windows PC and do not bound a slow disk or a low-end Linux machine. File I/O, which has no such bound (a slow or network disk), moved to blocking threads instead. The desktop UI thread was not profiled; its store reloads now run off that thread, so the remaining UI-thread store work is single calls such as selecting a printer or enqueueing.
 - **Step 6, reusing page plans across copies: deferred.** An extra copy costs about 5 ms of CPU and 1.3 MiB of short-lived allocation, against roughly 40 s of paced transfer per 4,000-row copy. Sharing plans would not change print time, and the extra ownership rules (prepared variants, final-copy feed, per-copy progress) are not justified by allocation alone. Revisit if a printer with much faster pacing, or memory limits on maximum-copy jobs, makes it measurable.
 
 ## Limits of these results

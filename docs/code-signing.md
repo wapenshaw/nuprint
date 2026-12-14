@@ -11,9 +11,9 @@ This page says which NuPrint downloads are signed, by what, and how to check one
 | Windows, from the Microsoft Store (not yet published) | Signed by Microsoft when the Store publishes it | Windows checks it on install; see [Microsoft Store](microsoft-store.md) |
 | macOS `.dmg` | Signed ad hoc, not notarized | Gatekeeper blocks the first launch |
 | Linux `.deb`, `.rpm` and AppImage | Attestation only | [Check a download](#check-a-download) |
-| Updates installed from inside the apps, from the next release on | NuPrint's updater key | Each app checks it before installing; see [updates](#updates) |
+| Updates installed from inside the desktop app | NuPrint's updater key | The updater verifies the signed update before installing; see [updates](#updates) |
 
-The [user guide](user-guide.md#installing) shows how to get past the Windows and macOS warnings. Notarizing the macOS app needs a paid Apple Developer account and is not planned for now; see the [backlog](backlog.md#tauri-hardening-and-distribution).
+The [user guide](user-guide.md#installing) shows how to get past the Windows and macOS warnings. Notarizing the macOS app needs a paid Apple Developer account and is not planned for now; see the [backlog](backlog.md#desktop-app).
 
 ## How releases are built
 
@@ -25,7 +25,7 @@ When Windows signing is approved, the release workflow will sign `NuPrint.exe` a
 
 ## Updates
 
-NuPrint and NuPrint Slint can install a newer release from **Settings → Updates**. The release workflow signs each file an app installs: the Windows installer, the Linux `.deb`, `.rpm` and AppImage, and on macOS an archive of the app. It signs with a key pair kept only for updates ([minisign](https://jedisct1.github.io/minisign/) format). The private half is a secret of this repository that only the release workflow uses; the public half is built into the apps. An app installs an update only when the signature matches and names the version it was offered, so an older release can't be passed off as a newer one.
+The desktop app installs a newer release from **Settings → Updates** on Windows and macOS; on Linux, the update page opens the release. CI signs the Windows update and macOS updater archives with the project's minisign-format key pair. The private half is available only to the release workflow; the public half is built into the app. The updater installs only a signature that matches the version it offered, so an older release cannot be passed off as a newer one. The latest release publishes one `latest.json` manifest.
 
 This proves that an update came from NuPrint's release workflow. It doesn't replace the Windows and macOS code signing above.
 

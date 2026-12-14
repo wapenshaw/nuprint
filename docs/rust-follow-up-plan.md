@@ -8,12 +8,12 @@ This plan is grounded in the current source and the `rust-best-practices` guidan
 
 **Scope and fixed constraints**
 
-- Keep protocol encoding pure, BLE independent of vendor protocols, and core independent of Tauri, Slint and OS APIs.
+- Keep protocol encoding pure, BLE independent of vendor protocols, and core independent of Tauri, GPUI and OS APIs.
 - Preserve durable claim before Bluetooth I/O, checked cancellation, immutable profile revisions, one owner per data folder and conservative uncertainty. Never automatically replay an interrupted attempt.
 - Preserve the exact SC03h model matcher, golden bytes, heat, speed, chunk cap, pacing, AE pause/resume, fresh status and final-copy feed rules. Read [protocol.md](protocol.md) before implementation touching these paths.
 - Keep typed text and PDF passwords out of persistent jobs and diagnostic measurements. Preserve the documented 30-day metadata/first-page-preview policy.
 - Measure performance changes in release builds. Module extraction, documentation and reliable error reporting do not need a speedup to justify them; they need clear ownership and behavior-preserving checks.
-- Signing, packaging expansion, new models, profile import, system-printer integration and unrelated React backlog items are separate work. The Slint app (`apps/slint`) ships only as a preview installer; closing its feature gaps with the Tauri app is separate work, but every core change here must keep both front ends working.
+- Signing, packaging expansion, new models, profile import, system-printer integration and unrelated React backlog items are separate work. The GPUI app (`apps/gpui`) ships only as a preview installer; closing any feature gaps with the Tauri app is separate work, but every core change here must keep both front ends working.
 
 **Delivery order and dependencies**
 
@@ -44,7 +44,7 @@ Acceptance: the record distinguishes automated, native UI and hardware evidence;
 
 **1. Establish measurements before changing execution or allocation**
 
-Primary locations: [`service.rs`](../crates/nuprint-core/src/service.rs), [`store.rs`](../crates/nuprint-core/src/store.rs), [`raster.rs`](../crates/nuprint-render/src/raster.rs), [`driver.rs`](../crates/nuprint-protocol/src/driver.rs), and the Slint event/model update paths in [`apps/slint/src/main.rs`](../apps/slint/src/main.rs).
+Primary locations: [`service.rs`](../crates/nuprint-core/src/service.rs), [`store.rs`](../crates/nuprint-core/src/store.rs), [`raster.rs`](../crates/nuprint-render/src/raster.rs), [`driver.rs`](../crates/nuprint-protocol/src/driver.rs), and the GPUI event/model update paths in [`apps/gpui/src/main.rs`](../apps/gpui/src/main.rs).
 
 Add a small reproducible release-mode benchmark/stress harness using the existing mock transport and generated, non-private inputs. Add benchmark dependencies only if the existing test/example infrastructure cannot provide repeatable results. Keep timing thresholds out of ordinary correctness tests.
 
@@ -53,7 +53,7 @@ Add a small reproducible release-mode benchmark/stress harness using the existin
 | Preview | Short and maximum accepted text; small and near-limit decoded images; one PDF page; bursts of 20 then 100 generations | Latest-preview latency, work started/discarded, peak active renders, peak process memory |
 | Admission and planning | 384 × 164 and 384 × 4000 bitmaps; 1, 2 and maximum permitted copies; zero/default feed | CPU time, allocation count/bytes, encoder calls, retained plan bytes, admission latency |
 | Store contention | Empty queue, representative queue, configured maximum retained jobs; listing while admitting/cancelling | Mutex wait/hold duration, transaction duration, async heartbeat delay |
-| Logging | Ordinary events and synthetic bursts around rotation size; slow/failing writer | Producer latency, buffered/dropped records, flush time, Slint UI update time |
+| Logging | Ordinary events and synthetic bursts around rotation size; slow/failing writer | Producer latency, buffered/dropped records, flush time, GPUI UI update time |
 | Shutdown/failure | Idle, render active, database write active, connection active, mock transfer active | Completion time, outstanding work, owner-lock lifetime, final durable job state |
 
 Run warmups and repeated samples on the same machine, power settings, toolchain and fixtures. Separate cold PDF/font initialization from warm runs. Report median and p95, sample count, spread, wall time and memory; use enough samples for tail claims. Compare the fixed baseline with one change at a time. Set a workload-specific target before implementing each optimization, based on the measured problem. A repeatable reduction beyond measurement noise or an enforced resource bound is an acceptable result; an unmeasurable micro-optimization is not.
@@ -81,11 +81,11 @@ Optional measured subtask: remove the full RGBA copy in `composite_on_white` by 
 
 **3. Move blocking work behind explicit ownership boundaries**
 
-Current behavior: source import reads files synchronously; preview/export paths perform synchronous encoding or writes; `enqueue` validates/encodes/persists synchronously; all store calls use `Mutex<Store>`. Tauri commands being `async` does not make these operations nonblocking. Slint also calls some service operations on its UI thread.
+Current behavior: source import reads files synchronously; preview/export paths perform synchronous encoding or writes; `enqueue` validates/encodes/persists synchronously; all store calls use `Mutex<Store>`. Tauri commands being `async` does not make these operations nonblocking. GPUI callbacks must also keep service operations off the UI thread.
 
 Implementation has two increments:
 
-1. Move independent file reads/writes and expensive CPU work to bounded worker operations. Source import must bound bytes actually read, not rely solely on metadata checked before a file changes. Capture owned paths/data and return results; never hold core locks while awaiting workers. Cover Tauri's asynchronous `nupreview` responder and Slint callbacks as well as command handlers. Snapshot PNGs already in memory should remain cheap.
+1. Move independent file reads/writes and expensive CPU work to bounded worker operations. Source import must bound bytes actually read, not rely solely on metadata checked before a file changes. Capture owned paths/data and return results; never hold core locks while awaiting workers. Cover Tauri's asynchronous `nupreview` responder and GPUI callbacks as well as command handlers. Snapshot PNGs already in memory should remain cheap.
 2. Use measured store contention to choose the storage boundary. Prefer one dedicated worker owning `Store` and its SQLite connection if admission, retention and query operations materially block the runtime. Use a bounded request channel and typed results, with complete domain operations such as admission, claim, cancellation and profile revision save. If a smaller bounded blocking adapter suffices, document that decision and its concurrency cap rather than introducing a worker solely for style.
 
 For either design:
@@ -95,7 +95,7 @@ For either design:
 - Return a definitive committed/not-committed result before claiming success or opening Bluetooth. A timed-out caller does not prove a queued database mutation was cancelled. Use idempotency keys and state lookup for admission retries; never dispatch a claim whose outcome is unknown.
 - Define cancellation before acceptance versus after an operation starts. Once a durability-critical operation is accepted, finish it or record a definite failure. Do not drop it halfway through on caller cancellation.
 - Preserve ordering between durable state and emitted events. Move only small immutable summaries across worker boundaries, and avoid synchronous callbacks that re-enter the store while its operation is active.
-- Update Tauri, CLI and Slint call sites together if service methods become async. Keep synchronous helpers private where useful; never add nested runtime `block_on` to hide the change.
+- Update Tauri, CLI and GPUI call sites together if service methods become async. Keep synchronous helpers private where useful; never add nested runtime `block_on` to hide the change.
 - At shutdown stop admission, resolve/cancel pending requests under the chosen semantics, finish critical writes and await workers. Keep the data-folder owner lock until work that can mutate its files has ended. Use one documented deadline budget rather than independently spending the whole timeout on every stage.
 
 Tests: deterministically stall a file/store operation and show an independent Tokio heartbeat and cancel request remain responsive. Repeat admission failure cleanup, profile-save failure, concurrent claim/cancel, idempotent submission, WAL backup and restart/retention tests through the new boundary. Test caller cancellation after a committed admission, queued worker overload, worker failure and shutdown during a write.
@@ -104,7 +104,7 @@ Acceptance: expensive operations no longer occupy async/UI threads; accepted wri
 
 **4. Use a persistent, bounded log writer**
 
-Current behavior: `AppService::log` takes file metadata, may rename the file, opens it and writes for every line. Slint rebuilds the displayed log model on updates. Improve file handling first; measure UI batching separately.
+Current behavior: `AppService::log` takes file metadata, may rename the file, opens it and writes for every line. Improve file handling first; measure how the GPUI front end applies log updates separately.
 
 Implementation:
 
@@ -112,9 +112,9 @@ Implementation:
 2. Preserve sequence ordering across producers. Specify overload behavior: bounded buffering, an explicit aggregate dropped-record counter, and preferential retention of warnings/errors. Do not claim unlimited lossless logging while also promising nonblocking producers. Log loss must never change durable job state or suppress a user-visible terminal error.
 3. Close/flush the current handle before rotation and define replacement of the previous rotated file, including Windows behavior. Handle read-only/full disks without recursive logging or a hot retry loop. Surface writer health through a bounded in-memory warning/diagnostic field if necessary.
 4. Define flush points for normal shutdown and an explicit diagnostic export; document the possible loss of buffered file lines on abrupt process termination. Use the lifecycle budget from step 3. This log is not the queue's durability mechanism.
-5. If measured Slint log updates are material, append/remove rows on its event thread and batch UI notifications rather than rebuilding the entire model for each line. Preserve ordering, retention cap and scrolling behavior.
+5. If measured GPUI log updates are material, append/remove rows on its UI thread and batch notifications rather than rebuilding the displayed list for every line. Preserve ordering and the retention cap.
 
-Tests: concurrent producers, buffer saturation, rotation over an existing backup, write/flush failure, shutdown with pending entries and private-marker regression cases across the whole diagnostics report. Use a controllable slow writer for overload tests. Run native Slint checks if its model changes.
+Tests: concurrent producers, buffer saturation, rotation over an existing backup, write/flush failure, shutdown with pending entries and private-marker regression cases across the whole diagnostics report. Use a controllable slow writer for overload tests. Run native GPUI checks if its UI changes.
 
 Acceptance: no open/metadata syscall per log record; bounded producer cost and memory under a slow sink; documented loss policy; rotation works on Windows and is checked on the other supported platforms before claiming support.
 
@@ -158,21 +158,21 @@ Acceptance: encoder calls and retained byte buffers scale with unique page varia
 
 **7. Split modules along the ownership established above**
 
-Primary targets are `nuprint-core/src/service.rs` and `apps/slint/src/main.rs`. Avoid an upfront rewrite while render, storage and shutdown responsibilities are still changing.
+Primary targets are `nuprint-core/src/service.rs` and `apps/gpui/src/main.rs`. Avoid an upfront rewrite while render, storage and shutdown responsibilities are still changing.
 
 1. Keep `AppService` as the public facade. Extract private service modules for previews/sources, printer/profile operations, admission/queue queries, dispatch/lifecycle and diagnostics/logging. Move supporting types with their owner; use narrow visibility rather than making internals public to solve module access.
 2. Keep store transaction logic in the store layer and connection/transfer logic in session/transport. A module split must not relocate SC03h packet knowledge into core or Tauri.
-3. Split Slint bootstrap, UI state/model conversion, event handling and feature callbacks only after its async call sites settle. Keep UI mutation on the event thread.
+3. Split GPUI bootstrap, UI state/model conversion, event handling and feature callbacks only after its async call sites settle. Keep UI mutation on the event thread.
 4. Move one responsibility per commit with no schema, public API, generated-binding or behavior changes in that commit. Do not merge render/API types or slim transport traits merely because older backlog entries suggest it; those are separate API decisions.
 
-Acceptance: each module has a clear responsibility and smaller private surface; existing integration tests exercise the same public behavior; no new circular ownership or lock order appears. Run the Tauri/Slint smoke paths after callback moves. Line count reduction alone is not an acceptance criterion.
+Acceptance: each module has a clear responsibility and smaller private surface; existing integration tests exercise the same public behavior; no new circular ownership or lock order appears. Run the Tauri/GPUI smoke paths after callback moves. Line count reduction alone is not an acceptance criterion.
 
 **8. Adopt selected workspace lints and executable API documentation**
 
 Lints:
 
 1. Re-measure candidate warnings against the pinned toolchain. Historical review counts are not the current baseline. Start with `redundant_clone`, `needless_collect`, `large_enum_variant` and `await_holding_lock`, plus existing default Clippy coverage and rustdoc broken-link checks.
-2. Add root `[workspace.lints]` settings and `[lints] workspace = true` to all seven members, including the Tauri host (`nuprint-desktop`) and the Slint app (`nuprint-slint`). Use lower priority for groups than individual overrides. Confirm normal development and CI's `-D warnings` agree.
+2. Add root `[workspace.lints]` settings and `[lints] workspace = true` to all seven members, including the Tauri host (`nuprint-desktop`) and the GPUI app (`nuprint-gpui`). Use lower priority for groups than individual overrides. Confirm normal development and CI's `-D warnings` agree.
 3. Resolve findings deliberately before enabling their gate. Use narrow, explained exceptions where justified. In particular, preserve collection of all PDF test thread handles before joining: turning it into a lazy spawn-then-join chain would remove the intended concurrency.
 4. Add `missing_errors_doc` and `missing_panics_doc` in stages after documenting real contracts. Do not immediately enable all pedantic/nursery lints or blanket `missing_docs` across generated/macro-heavy APIs. Scope unsafe restrictions to crates without native boundaries; do not forbid the documented macOS FFI globally.
 
@@ -189,7 +189,7 @@ Acceptance: all seven members inherit the lint policy, intentional exceptions st
 
 - Run focused deterministic tests for the changed ownership/failure boundary, then the repository checks: formatting, workspace Clippy with all targets, workspace tests, and `git diff --check`. Include an all-features Clippy pass where the workspace feature combination is supported.
 - Set `NUPRINT_REQUIRE_PDFIUM=1` for validation claiming PDF coverage, with PDFium installed. Restore the prior environment afterward. Release measurements must configure its library search path explicitly because debug-only vendor discovery does not apply.
-- Run frontend typecheck/tests in `apps/tauri` when command signatures, events or generated bindings change. Inspect regenerated bindings and include them with the type change. Run native Tauri/Slint smoke checks for their changed flows; compilation is not a substitute. If Slint startup or resource lookup changes, rebuild its installer as in [building.md](building.md#slint-app) and check PDF availability.
+- Run frontend typecheck/tests in `apps/tauri` when command signatures, events or generated bindings change. Inspect regenerated bindings and include them with the type change. Run native Tauri/GPUI smoke checks for their changed flows; compilation is not a substitute. If GPUI startup or resource lookup changes, rebuild its installer as in [building.md](building.md#gpui-app) and check PDF availability.
 - Run the CLI test with `--preview` for offline raster verification. Use existing Python fixtures unchanged unless reference behavior itself changes.
 - For concurrency changes, use barriers, controlled faults and counter assertions rather than sleeps as primary correctness evidence. Keep latency benchmarks separate from timing-sensitive CI assertions.
 - Update current-behavior docs only when the behavior lands. Record before/after measurements and explicitly unverified platforms/hardware. Document a rejected optimization as measured and deferred instead of implementing it to complete a checklist.

@@ -1,6 +1,6 @@
 # NuPrint on Linux
 
-How NuPrint reaches a printer through BlueZ, the Linux Bluetooth stack, why it needs BlueZ's experimental features, and what was tested. The [user guide](user-guide.md#installing) has the short version; [validation](validation.md#linux-2026-10-31) has the full hardware record.
+How NuPrint reaches a printer through BlueZ, the Linux Bluetooth stack, why it needs BlueZ's experimental features, and what was tested. The [user guide](user-guide.md#installing) has the short version; [validation](validation.md#linux-2026-10-31) has the historical hardware record. The current desktop app has not been exercised on Linux.
 
 ## Setup
 

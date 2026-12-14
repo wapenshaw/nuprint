@@ -6,14 +6,14 @@ The [Rust follow-up implementation plan](rust-follow-up-plan.md) sequences the r
 
 Sources:
 
-- **Simplify** — deliberately left out of the post-1.0.0 simplification pass (2026-10-13), because each item would change generated bindings, job-outcome handling or user-facing wording.
-- **Rust review** / **Tauri review** — findings from reviewing the code on 2026-10-13 against the repository skills [`rust-best-practices`](../.claude/skills/rust-best-practices/SKILL.md) and [`tauri-v2`](../.claude/skills/tauri-v2/SKILL.md).
+- **Simplify** — deliberately left out of the post-1.0.0 simplification pass (2026-10-13), because each item would change public API behavior, job outcomes or user-facing wording.
+- **Rust review** — findings from reviewing the code on 2026-10-13 against the repository's [`rust-best-practices`](../.claude/skills/rust-best-practices/SKILL.md).
 
 Priority is a suggestion: **P1** is worth doing next, **P2** is a clear improvement, **P3** is optional polish.
 
 ## Follow-up review — 2026-10-13
 
-Reviewed the pre-release source of 2026-10-13 using both repository skills linked above, with the SC03h skill as the protocol reference. Scope: Rust protocol/transport/render/core/CLI, Tauri commands and configuration, React state/IPC, existing tests and backlog claims. No Bluetooth operations, physical prints, native UI changes or release builds were performed. **Reproduced** below means an offline probe demonstrated the stated behavior; **source-traced** means the affected path was inspected, with the proposed race/failure test still to add.
+Reviewed the pre-release source of 2026-10-13 against the Rust review and SC03h protocol guidance. Scope: Rust protocol, transport, rendering, core, CLI, desktop host, UI state, tests and backlog claims. No Bluetooth operations, physical prints, native UI changes or release builds were performed. **Reproduced** below means an offline probe demonstrated the stated behavior; **source-traced** means the affected path was inspected, with the proposed race/failure test still to add.
 
 Validation:
 
@@ -21,7 +21,7 @@ Validation:
 - `cargo test --workspace --exclude nuprint-desktop --locked`: 138 tests passed, including PDF rendering and Python parity; no doctests exist.
 - `cargo clippy --workspace --exclude nuprint-desktop --all-targets --all-features --locked -- -D warnings`: passed. Windows emitted incremental-cache access-denied notes.
 - Full-workspace Clippy was attempted but blocked in the desktop build script by a file-in-use error while staging the Windows PDFium resource. The running app/processes were left alone; desktop compilation is **not validated by this review**.
-- Frontend `npm run typecheck` and `npm test`: passed, 41 tests.
+
 - Six temporary offline probes reproduced the behaviors described under R1–R4 and R6. They were removed after use so this change contains only backlog documentation. The scenarios below specify the regression tests to retain when fixing these issues. Existing passing tests do not cover these failures.
 
 ### New findings
@@ -52,7 +52,7 @@ Reproduction: use the existing mock simulator with `disconnect_after_rows: Some(
 
 #### R5 · P1 · Two desktop instances can own the same queue — resolved
 
-[`AppService::start`](../crates/nuprint-core/src/service.rs) opens the configured store, runs restart recovery and starts a dispatcher unconditionally. Its hardware/active-job locks are process-local. The [desktop builder](../apps/tauri/src-tauri/src/lib.rs) has no single-instance guard, and the [store](../crates/nuprint-core/src/store.rs) has neither an exclusive owner lock nor an atomic queued-to-active claim.
+[`AppService::start`](../crates/nuprint-core/src/service.rs) opens the configured store, runs restart recovery and starts a dispatcher. Its hardware/active-job locks are process-local. The former desktop builder had no single-instance guard, and the [store](../crates/nuprint-core/src/store.rs) had neither an exclusive owner lock nor an atomic queued-to-active claim.
 
 **Fixed:** `Store::open` takes an exclusive `state.lock` (`File::try_lock`, released by the OS on exit or crash) before migrating or recovering, and refuses with `ErrorCode::DataDirInUse`. The desktop app then starts further windows in `window-2`…`window-8` folders next to the main one, each with its own saved printers and queue (title shows `NuPrint (2)`), so two windows for two printers work. They do not share printers or jobs, and two windows must not use the same physical printer at once. On macOS, a second copy needs `open -n`. Tests: `a_data_folder_has_one_owner_at_a_time`, `a_second_service_cannot_share_a_running_data_folder`. `AppService::shutdown` now also waits for the dispatcher to exit. Original finding: a second launch against the same data directory can run recovery over the first instance's live jobs and race its dispatcher; the never-replay guarantee is not protected across processes. Establish exclusive ownership of a persistent data directory before recovery, with a clear second-launch behavior. Test two services/processes sharing a temporary directory: only the owner may recover or dispatch, and a live job must not be relabeled by the second opener. This is about shared desktop state; the CLI currently uses its own in-memory store.
 
@@ -78,18 +78,6 @@ Give connection acquisition cancellation-aware ownership and bounded cleanup, in
 
 **Fixed:** claim and cancel are checked SQL transitions (`claim_queued`, `cancel_unstarted`), so exactly one wins; the dispatcher marks the job active before claiming, and `cancel_job` re-checks the active job after a failed cancel, so a cancel that loses the race still stops the transfer. Tests: `a_job_is_claimed_or_cancelled_never_both`, `cancelling_a_queued_job_prints_nothing`. A deterministic barrier between selection and claim is not injectable without a test hook; the store-level test covers both orders. Original proposal: make the claim and cancellation decision atomic, with a checked state transition rather than a detached row snapshot. Add a deterministic barrier test between selection and claim: cancelling there must result in zero print writes. Coordinate this with R3 and R5 rather than adding another independent lock.
 
-#### R9 · P2 · Initial UI snapshot can outrun the event subscription — open, source-traced
-
-[`AppProvider`](../apps/tauri/src/state/AppStore.tsx) starts `subscribe(...)` but does not await its completion before loading the initial queue snapshot. Events emitted after that snapshot but before native listener registration are lost; buffering only helps once registration is complete. Subscription rejection is silently swallowed, leaving an apparently live UI without updates.
-
-Await listener readiness before snapshot loading, retain buffering/sequence reconciliation, and expose a subscription failure with recovery. Test a delayed/rejected subscribe promise and a job transition in the gap. Also preserve unlisten cleanup when the provider unmounts during registration.
-
-#### R10 · P2 · Debounced feed saves can revert a newer darkness choice — open, source-traced
-
-[`WorkspaceProvider::setFeedText`](../apps/tauri/src/state/WorkspaceStore.tsx) captures the current density in a 400 ms timer. `setDensity` immediately persists the new density but neither clears nor replaces that timer. Changing feed and then darkness within 400 ms lets the old timer write the previous density back; local controls can still display the newer choice until the printer is reselected.
-
-Persist one current settings snapshot per printer, or cancel/rebuild pending saves when either field changes. Use fake timers to change feed then density within the debounce interval and assert the final saved values match both controls. Cover printer/profile switches and clearing the feed field with a pending save.
-
 ### Outdated entries reconciled
 
 | Earlier claim/item | Status at this review |
@@ -97,10 +85,10 @@ Persist one current settings snapshot per printer, or cancel/rebuild pending sav
 | “None of it is implemented” | **Outdated.** The backlog now distinguishes open, resolved and corrected entries. |
 | Core chooses completion policy | **Resolved in behavior.** `PrinterDriver::plan_job` supplies `ExchangePlan.completion`; SC03h selects `StatusConfirmedReady`. No extra trait getter is required. |
 | Add `ErrorCode::AmbiguousProfile` | **Enum already present; original addition obsolete.** It is not currently emitted. Registry validation rejects overlapping built-in prefixes and custom profiles do not participate in discovery. Revisit runtime ambiguity only if matching rules change. |
-| Probe PDFium at startup | **Resolved.** The frontend calls `get_app_info`; `AppService::app_info` loads/caches the PDF engine result and returns availability/error information. |
+| Probe PDFium at startup | **Resolved.** The desktop app requests `get_app_info`; `AppService::app_info` loads/caches the PDF engine result and returns availability/error information. |
 | Workspace contains no `unsafe` | **Outdated.** macOS authorization in `ble.rs` and Dock icon updates in the desktop host use documented native `unsafe` calls. Scope any forbid policy to crates without these boundaries. |
-| There are 28 app commands | **Outdated.** There are 36 registered commands; explicit app-command ACL work remains open. |
-| Packaging is entirely unverified | **Partially outdated.** A macOS Apple silicon packaged debug app has a confirmed short-text print; signed release/installers remain unverified, and Linux has an owner report ([validation](validation.md#linux-2026-10-31)). See [validation](validation.md#macos-2026-10-13). |
+
+| Packaging is entirely unverified | **Partially outdated for the former app.** Earlier macOS and Linux hardware reports are historical; release installers and in-place upgrades for the current desktop app remain unverified. See [validation](validation.md). |
 | CLI can use edited profiles through the desktop database | **Incorrect.** CLI creates `ServiceConfig { data_dir: None, ... }` and has no profile-management/data-directory option. CLI access remains proposed. |
 | Disconnect wording requires a separate owner-approval gate | **Outdated process note.** The phase-aware wording bug remains open; it can be fixed within an authorized bug-fix task under AGENTS.md. This review only records it. |
 
@@ -108,7 +96,7 @@ Earlier pedantic/missing-doc lint counts below are historical estimates from the
 
 ## Restructuring
 
-- **P2 · Merge the duplicate render/API types** (Simplify). `nuprint-render` and `nuprint-core::api` each define overlapping parameter types. Merging them regenerates `apps/tauri/src/bindings`, so commit the bindings in the same change.
+- **P2 · Merge the duplicate render/API types** (Simplify). `nuprint-render` and `nuprint-core::api` each define overlapping parameter types. Consolidate them if doing so simplifies public API maintenance without changing behavior.
 - **P2 · Restructure job execution** (Simplify; now in `crates/nuprint-core/src/service/dispatch.rs`). `execute_job` runs the plan; `run_job` and `jobs::classify` decide outcomes. Preserve uncertainty and restart rules, and address R3/R4 before cosmetic restructuring.
 - **Resolved · Driver-owned completion policy** (previously P3). `PrinterDriver::plan_job` already supplies `ExchangePlan.completion`; see the reconciliation table above.
 - **P3 · Slim the `Transport` trait** (Simplify; `crates/nuprint-transport/src/lib.rs`): reconsider `kind`, `backend_id`, the `max_write_len` parameter and `manufacturer_ids`.
@@ -117,13 +105,12 @@ Earlier pedantic/missing-doc lint counts below are historical estimates from the
 
 The Rust skill's rule is "don't guess, measure": profile a release build before and after each of these changes.
 
-- **P2 · Keep blocking I/O off the async workers** (resolved): source import (now bounded to the accepted size as it reads), preview and profile saves and diagnostics export run on blocking threads (`99fc80f`); Tauri serves job-page previews on one (`d276d56`); Slint reloads printers and jobs off its UI thread (`1a71a08`). Store calls still take the SQLite mutex directly. That is a measured decision, not an oversight: see [performance](performance.md#decisions-from-the-measurements).
+- **P2 · Keep blocking I/O off the async workers** (resolved): source import (now bounded to the accepted size as it reads), preview, profile saves and diagnostics export run on blocking threads (`99fc80f`); job-page previews do too (`d276d56`); the desktop UI reloads printers and jobs off its UI thread (`1a71a08`). Store calls still take the SQLite mutex directly. That is a measured decision, not an oversight: see [performance](performance.md#decisions-from-the-measurements).
 - **P2 · Persistent log writer** (resolved): `AppService::log` no longer opens the file for each line. A writer thread (`log_writer.rs`) keeps the handle open and tracks its size.
 - **P2 · Remove the extra query per job** (Simplify; resolved): `list_jobs` issued one additional query per job; `Store::list_jobs_with_pages` now loads the pages in one query.
 - **P3 · Use one transaction for `clear_history`** (Simplify).
 - **P3 · Preview caching** (Simplify): measure whether decoding the same source again for each preview request costs enough to cache it.
 - **P3 · Reconnect without scanning** (Simplify): reconnect to a saved printer without a fresh scan (`AppService::connect_session`). This needs hardware validation on each OS.
-- **P3 · Avoid copying the PNG for every preview request** (Tauri review): `preview_response` in `apps/tauri/src-tauri/src/lib.rs` clones the whole PNG into each response body. Previews are small, so do this only if profiling shows it matters.
 
 ## Error handling and wording
 
@@ -150,29 +137,15 @@ The Rust skill's rule is "don't guess, measure": profile a release build before 
 
 - **P3 · Split tests that cover several behaviours** (Rust review). Test names already describe behaviour, as the skill asks. A few cover two behaviours in one test, for example `rejects_wrong_dimensions_and_bad_feed`, `unsupported_and_corrupt_input`, `retention_and_preferences`, `rotation_and_height_limit` and `empty_and_invalid_input`. Splitting them makes failures easier to diagnose. Keep the protocol golden-vector tests as they are, since they compare against Python output.
 
-## Tauri hardening and distribution
+## Packaging and distribution
 
-- **P2 · Explicit permissions for app commands** (Tauri review; still open, command count updated). `capabilities/default.json` grants only event listen and unlisten, but app commands are not listed in any capability. Without an app manifest, all 36 registered app commands are available to local app windows/webviews by default. Declare them with `tauri_build::Attributes::new().app_manifest(AppManifest::new().commands(&[...]))` in `build.rs`, then grant the generated `allow-*` permissions in `default.json`. Test permitted calls from `main` and rejection from an unauthorized test window. This closes a defense-in-depth gap, not evidence of a current remote exploit; see [Tauri's app-command default and AppManifest guidance](https://v2.tauri.app/security/capabilities/).
-- **P2 · Code signing and notarization** (Tauri review; open, evidence corrected). The release workflow records a GitHub build provenance attestation for every installer (2026-10-29, not yet run on a release); Linux relies on it alone. The SignPath Foundation declined the project on 2026-11-01 for now, asking for more public visibility before a reapplication; a paid certificate (for example Certum's open-source certificate with cloud signing) is the other route. Meanwhile the [Microsoft Store](microsoft-store.md) package, which the Store signs, avoids SmartScreen for Store installs; the installer stays unsigned. A future signing step signs `NuPrint.exe`, rebuilds the NSIS installer around it and signs the installer. macOS notarization needs a paid Apple Developer account and is set aside; releases stay ad hoc signed. Plan signing together with release/install validation. The macOS packaged debug app has short-text hardware evidence, while signed/notarized release builds, Windows installers and the Linux `.deb` remain unverified (Linux itself has an owner report); see [validation](validation.md). Updates from inside the apps (Settings → Updates, 2026-10-30) are signed with a separate updater key; see [the code signing policy](code-signing.md#updates).
+- **P2 · Code signing, notarization and install validation.** Windows installers remain unsigned and macOS packages are ad hoc signed, not notarized. Plan any certificate or notarization work together with install/upgrade verification. The current desktop app's release packages, in-place upgrades and updater installation remain unverified; see [validation](validation.md) and [the code signing policy](code-signing.md#updates).
 - **P3 · A Fedora COPR repository** (2026-10-31). GNOME Software shows a downloaded `.rpm` as `nu-print` with a generic icon. Observed on Fedora 44; GNOME Software 50.4's source confirms that for a local package it reads only the rpm header (name, summary, description) and skips the AppStream metadata and icons inside. Only a repository that publishes an AppStream catalog changes that. A COPR project would build the rpm, publish that catalog and deliver updates through dnf, so NuPrint would appear in GNOME Software with its name and icon once someone runs `dnf copr enable`. Flathub would reach every distribution but needs a Flatpak manifest with Bluetooth and BlueZ D-Bus access and Flathub's review.
 
 ## Reviewed and already consistent with the skills
 
 Recorded so later reviews don't repeat this work:
 
-- **Tauri:**
-  - `main.rs` only calls `run()`, and `lib.rs` holds the builder with `mobile_entry_point`.
-  - The library declares all three crate types.
-  - Every command is registered, is async, takes owned arguments and returns `Result<_, AppError>`; `AppError` serialises as a structured `{code, message, detail}`, which is better than the skill's string example.
-  - State is accessed as `State<'_, AppService>`, matching `.manage()`.
-  - The frontend imports from `@tauri-apps/api/core` and cleans up its listener.
-  - The capability is scoped to the `main` window.
-  - The CSP is strict and `freezePrototype` is on.
-  - Native dialogs run in Rust, so no dialog or fs permission is granted.
-  - Paths come from `app.path()`.
-  - **Deliberate deviations:**
-    - A single global event channel carries job progress. A per-command `Channel` doesn't fit queued background jobs.
-    - The custom `nupreview` protocol serves snapshot PNGs from memory and retained job pages from the store. Source paths stay in Rust; `AppInfo.data_dir` is deliberately exposed for diagnostics, so the earlier blanket statement that no paths cross IPC was too broad.
 - **Rust:**
   - **Corrected:** two macOS native call sites use `unsafe` with safety comments; there is no basis for the earlier blanket “no unsafe” claim.
   - `anyhow` is used only in the CLI binary; the libraries use `thiserror`.
@@ -198,7 +171,7 @@ Recorded so later reviews don't repeat this work:
 
 ## Release cleanup
 
-- **Before the next release · Decide on the third-party skills.** All skills now live in `.claude/skills/`. The project's own `sc03h-printer` stays. `rust-best-practices` and `tauri-v2` are third-party copies kept for now, with their source and hashes recorded in `skills-lock.json`. Decide whether they stay in the repository; if they go, remove the lock file and the review links above too. If skills are installed with a tool again, use real copies, not Windows junctions: on 2026-10-13, deleting a junction-based install (`.grok/skills` linking to `.agents/skills`) emptied the folders it linked to, and the files had to be restored from git.
+- **Before the next release · Review third-party skill inventory.** The project-specific `sc03h-printer` skill stays. `rust-best-practices` is a third-party copy recorded in `skills-lock.json`; decide whether it remains. If skills are installed with a tool again, use real copies, not Windows junctions: on 2026-10-13, deleting a junction-based install (`.grok/skills` linking to `.agents/skills`) emptied the folders it linked to, and the files had to be restored from Git.
 
 ## Smaller items
 
@@ -209,6 +182,9 @@ Recorded so later reviews don't repeat this work:
 - **Resolved:** PDFium availability is probed through startup `get_app_info` and cached in `AppService`.
 - Avoid re-encoding images at admission (Simplify).
 
-## Slint app
+## Desktop app
 
-- **P3 · The settings pages do not scroll with the mouse wheel** (owner report, 2026-10-29; resolved). Slint 1.18 measures a scroll view's content only from layouts that are always present, not from `if` elements (upstream FIXME #407). Every settings page was an `if` child of its `ScrollView`, so the content never exceeded the view; the same held for `CodeBox` text, so a long diagnostics report or device inspection could not scroll either. Both now sit inside an always-present layout, and long `CodeBox` lines scroll sideways.
+- **P2 · macOS Dock icon follows the selected app icon.** The icon choice currently changes only the in-app logo; implement and verify the corresponding Dock icon update on macOS.
+- **P1 · Verify release and upgrade paths.** Install and launch each release package, test upgrades from existing installations, and verify signed in-place updates on Windows and macOS. Confirm Linux opens the release page and test the Store package separately.
+- **P2 · Preserve the shared updater signature pipeline.** CI still uses the pinned Tauri CLI signer only to sign updater artifacts; keep that signer isolated to release signing.
+- The current Windows development build printed a short text job on 2026-12-14, and the owner confirmed the paper output. Release installers, in-place upgrades, updater installation, macOS and Linux remain unverified.
