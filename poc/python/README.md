@@ -1,6 +1,6 @@
 # NuPrint Python proof of concept
 
-The original Windows-only NuPrint app (Python 3.11+, Bleak, Pillow, pypdfium2, Tk). It is superseded by the Rust + Tauri app at the repository root, and kept because it is the **verified reference**:
+The original Windows-only NuPrint app (Python 3.11+, Bleak, Pillow, pypdfium2, Tk). It is superseded by the Rust desktop app at the repository root, and kept because it is the **verified reference**:
 
 - A Windows hardware check on 2026-10-12 confirmed a 384 × 164-dot text/alignment strip printed on a lowercase SC03h unit (firmware 3.0.49).
 - `tools/gen_fixtures.py` generates the golden vectors in `../../fixtures/sc03h/` that the Rust protocol crate must match byte-for-byte.

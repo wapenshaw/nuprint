@@ -32,8 +32,6 @@ sudo sed -i 's/^#\?Experimental = .*/Experimental = true/' /etc/bluetooth/main.c
 sudo systemctl restart bluetooth
 ```
 
-Each release also has **NuPrint Slint**, a newer and less tested version of the same app. See [app details](app-details.md#nuprint-slint).
-
 ## Using the desktop app
 
 What you're printing is on the left, and its paper preview is on the right with the print bar underneath. The toolbar has the printer button, **Queue** and **Settings** (Ctrl+, or ⌘,).
@@ -63,7 +61,7 @@ A job is **uncertain** when NuPrint can't tell whether it printed, for example i
 
 ### Updates
 
-**Settings → Updates** checks for a newer NuPrint when you press **Check for updates**. You can also turn on **Check for updates when NuPrint starts**. A check sends nothing about you, your printers or your documents. When there's a new release, **Install and restart** installs it and reopens NuPrint, keeping your waiting jobs. It isn't available while a job is printing.
+**Settings → Updates** checks for a newer NuPrint when you press **Check for updates**. You can also turn on **Check for updates when NuPrint starts**. A check sends nothing about you, your printers or your documents. On Windows and macOS, when there's a new release, **Install and restart** installs it and reopens NuPrint, keeping your waiting jobs. It isn't available while a job is printing. On Linux, the page opens the release page to download an update. The Microsoft Store updates its own copy.
 
 ### Diagnostics
 

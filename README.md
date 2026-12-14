@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="apps/tauri/src-tauri/icons/128x128@2x.png" width="112" alt="NuPrint's little printer icon">
+  <img src="apps/desktop/icons/128x128@2x.png" width="112" alt="NuPrint's little printer icon">
 </p>
 
 <h1 align="center">NuPrint</h1>
@@ -38,25 +38,18 @@
 
 On Windows, get NuPrint from the [Microsoft Store](https://apps.microsoft.com/detail/9NW47STT70BG), or with `winget install 9NW47STT70BG`. The Store signs it and keeps it up to date. For every system, the installers are on the [latest release](https://github.com/wapenshaw/nuprint/releases/latest).
 
-| System | NuPrint | NuPrint Slint |
-| --- | --- | --- |
-| Windows 10 and 11 | `NuPrint_<version>_x64-setup.exe` | `nuprint-slint_<version>_x64-setup.exe` |
-| macOS 14+ on Apple silicon | `NuPrint_<version>_aarch64.dmg` | `nuprint-slint_<version>_aarch64.dmg` |
-| macOS 14+ on Intel | `NuPrint_<version>_x64.dmg` | `nuprint-slint_<version>_x64.dmg` |
-| Debian and Ubuntu | `NuPrint_<version>_amd64.deb` | `nuprint-slint_<version>_amd64.deb` |
-| Fedora and openSUSE | `NuPrint-<version>-1.x86_64.rpm` | the AppImage below |
-| Any other Linux (x64) | `NuPrint_<version>_amd64.AppImage` | `nuprint-slint_<version>_x86_64.AppImage` |
+| System | NuPrint release asset |
+| --- | --- |
+| Windows 10 and 11 | `NuPrint_<v>_x64-setup.exe` |
+| macOS 14+ on Apple silicon | `NuPrint_<v>_aarch64.dmg` |
+| macOS 14+ on Intel | `NuPrint_<v>_x64.dmg` |
+| Debian and Ubuntu | `NuPrint_<v>_amd64.deb` |
+| Fedora and openSUSE | `NuPrint-<v>-1.x86_64.rpm` |
+| Any other Linux (x64) | `NuPrint_<v>_amd64.AppImage` |
 
-The Windows installers need no admin rights. A Store copy and an installer copy keep separate printers and queues. Once installed, both apps (except a Store copy, which the Store updates) can check for a newer release and install it in **Settings → Updates**. They check only when you ask, or at start if you turn that on.
+The Windows installer needs no admin rights. A Store copy and an installer copy keep separate printers and queues. The desktop app checks for updates when you ask, or at startup if you enable that option. Windows and macOS install updates in **Settings → Updates**; on Linux, the app opens the release page. The Microsoft Store updates its own copy.
 
-### Two apps, one engine
-
-NuPrint comes in two editions. They look and work the same, and share the same printing engine: rendering, printer support and the job queue.
-
-- **NuPrint** draws its window with the system's web view (through [Tauri](https://tauri.app)). It is the main app and the one tested on paper, on Windows and macOS.
-- **NuPrint Slint** draws its window natively with [Slint](https://slint.dev), with no web view involved. It is newer: its screens have been checked on Windows, but printing from it has not been tested on paper yet, and it [lacks two small options](docs/building.md#slint-app).
-
-Both can be installed side by side. Each keeps its own printers and queue.
+NuPrint is one Rust desktop app, built with GPUI, plus the `nuprint` CLI. The desktop app shares its Rust rendering and printer engine with the CLI. Its Windows development build was exercised on 2026-12-14; paper output was not confirmed, and release installers, upgrade paths, updater installation, macOS and Linux remain unverified for this app ([validation](docs/validation.md)).
 
 ### Signing
 
@@ -77,7 +70,7 @@ The [user guide](docs/user-guide.md) covers the queue, advanced printer settings
 
 | Printer | Status |
 | --- | --- |
-| ZEITEL **SC03h** (names starting `SC03h-`) | Tested on Windows, macOS and Linux. |
+| ZEITEL **SC03h** (names starting `SC03h-`) | Hardware evidence exists for prior versions; the current desktop app's Windows development-build test is recorded in [validation](docs/validation.md). |
 | 34 models with the same vendor-app settings, such as X2h, X5h, X6h, SC04h, P1 and D1 | Experimental: offered with a badge and a confirmation, not yet tested on hardware |
 
 Other printers show up as unknown devices and are never sent print commands. If you own one of the experimental models, a [printer report](https://github.com/wapenshaw/nuprint/issues/new/choose) is the fastest way to get it supported. See [supported printers](docs/user-guide.md#supported-printers) for the details.

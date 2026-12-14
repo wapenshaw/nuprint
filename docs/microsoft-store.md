@@ -4,7 +4,7 @@ NuPrint for Windows is also offered through the [Microsoft Store](https://apps.m
 
 ## Package identity
 
-`apps/tauri/src-tauri/msix/identity.json` holds the three values from Partner Center, **Product management → Product identity**: `Package/Identity/Name`, `Package/Identity/Publisher` and `Package/Properties/PublisherDisplayName`. They are not secret. The Store rejects a package whose identity differs from the reserved product's.
+`apps/desktop/msix/identity.json` holds the three values from Partner Center, **Product management → Product identity**: `Package/Identity/Name`, `Package/Identity/Publisher` and `Package/Properties/PublisherDisplayName`. They are not secret. The Store rejects a package whose identity differs from the reserved product's.
 
 ## Submitting a release
 
@@ -69,7 +69,7 @@ Complete the IARC questionnaire as a **utility** app. NuPrint has no violence, s
 
 - **Restricted capabilities**: the package declares `runFullTrust`. Justification:
 
-  > NuPrint is a desktop (Win32) application, built with Rust and Tauri, that we package as MSIX for the Store. runFullTrust is required to run it as the same desktop app our standalone installer provides; it is not used to gain any extra access.
+  > NuPrint is a desktop (Win32) application built with Rust and GPUI and packaged as MSIX for the Store. runFullTrust is required to run it as the same desktop app our standalone installer provides; it is not used to gain any extra access.
   >
   > NuPrint prints notes, pictures and PDF pages to small Bluetooth LE thermal printers. It uses the Windows Bluetooth LE APIs (declared with the bluetooth device capability) to find and talk to the printer, opens documents only when the user picks them in the standard Windows file dialog, and keeps its own data (saved printers, print queue, log) in the package's LocalState folder. It installs no drivers or services, does not change system settings, and does not run at startup or in the background. The Store copy makes no network connections; it does not check for updates itself, because the Store updates it.
   >

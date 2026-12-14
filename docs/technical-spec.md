@@ -1,6 +1,6 @@
 # NuPrint technical specification
 
-Status: section 1 describes the Python PoC (`poc/python`); later sections describe the Rust application, now implemented in `crates/` and `apps/tauri` except where marked proposed. Updated 2026-10-12. [rust-tauri-spec.md](rust-tauri-spec.md) defines the selected stack and migration; [printer-support.md](printer-support.md) defines model/protocol extensibility.
+Status: section 1 records the Python proof of concept (`poc/python`); later sections describe the Rust application in `crates/` and `apps/desktop`, except where marked proposed. Updated 2026-12-14. [rust-desktop-spec.md](rust-desktop-spec.md) defines the current desktop host and service boundaries; [printer-support.md](printer-support.md) defines model/protocol extensibility.
 
 ## 1. Implemented baseline
 
@@ -19,7 +19,7 @@ flowchart LR
 
 `print_job()` is pure: it validates and encodes the whole page before opening Bluetooth. `connect()` scans for the device, connects, validates its service/write channel, subscribes to status channels and disconnects in a `finally` block. `print_image()` gates a transfer on a fresh A3 response, sends paced chunks and polls for ready after a settling delay.
 
-The current GUI uses a thread per operation with its own `asyncio.run()` lifetime. Tk calls remain on the main thread; a queue carries log/progress/status messages. Rendering currently happens on the GUI thread. There is no durable job queue, cross-process device ownership, saved template format, IPC endpoint or Windows print-queue registration in this baseline.
+The Python proof of concept uses a thread per operation with its own `asyncio.run()` lifetime. Tk calls remain on the main thread; a queue carries log/progress/status messages. Rendering currently happens on the GUI thread. This describes the Python baseline, not the Rust desktop app.
 
 Current implementation constraints:
 
@@ -43,24 +43,24 @@ Individual waits are bounded. The nominal post-transfer deadline is checked betw
 
 ## 2. Rust architecture
 
-### Implementation status (2026-10-12)
+### Implementation status (updated 2026-12-14)
 
 | Section | Implemented | Not yet implemented |
 | --- | --- | --- |
-| 2 Architecture | Crates and host as below; React UI; `nuprint` CLI | Separate render process (rendering runs on Tokio's blocking pool in-process) |
+| 2 Architecture | Rust crates, GPUI desktop host and `nuprint` CLI | Separate render process (rendering runs on Tokio's blocking pool in-process) |
 | 3 Persistence | `state.sqlite3` (migrations with pre-migration backup, newer-schema refusal), `jobs/<id>/page-N.bin` written atomically and SHA-256-verified before dispatch, printers, preferences, attempts, events, retention | Templates; log-file search or export UI (the log is in memory, in `logs/nuprint.log` and in diagnostics exports); startup cleanup of orphan temporary assets |
 | 4 Job states | All terminal states, restart recovery, explicit retry as a new attempt with a new idempotency key | `Preparing`: rendering happens before admission, so jobs start `Queued` (or `Held` while the queue is held) |
-| 5 Concurrency | One in-process dispatcher, a hardware mutex shared with checks/inspection, cancellation tokens, bounded cleanup; exit cancels an active job and persists its outcome | Cross-process single instance, local IPC, user-chosen close action, tray mode |
+| 5 Concurrency | One in-process dispatcher, a hardware mutex shared with checks/inspection, cancellation tokens, bounded cleanup; additional windows use separate `window-N` data folders | CLI handoff, user-chosen close action, tray mode |
 | 6 Render | Canonical bitmap shared by preview/PNG/encoding, generation IDs, text/image/single PDF page, feed once after the final copy | Design documents, QR/barcode, multi-page ranges |
 | 7 Transport | As specified for one protocol driver | Streaming pages instead of planning the whole job before connecting |
 | 8 CLI handoff | Stable error codes | IPC handoff: the CLI runs its own in-memory service, so don't print from the CLI while the app is printing to the same device |
 
 
-The user selected Rust + Tauri for Windows, macOS and Linux. Port the verified protocol behavior into a platform-independent Rust core and use a TypeScript/React frontend for the editor. Retain the Python app as a parity reference during migration. The detailed workspace and frontend/backend contracts are in [rust-tauri-spec.md](rust-tauri-spec.md).
+NuPrint has one Rust desktop app using GPUI on Windows, macOS and Linux, plus a CLI. The shared Rust core preserves the verified printer behavior and remains independent of the UI framework and OS UI APIs. Retain the Python app as the protocol parity reference. The detailed workspace and host/service contracts are in [rust-desktop-spec.md](rust-desktop-spec.md).
 
 ```mermaid
 flowchart TB
-  UI[Tauri desktop workspace] --> Jobs[Rust application job service]
+  UI[GPUI desktop app] --> Jobs[Rust application job service]
   CLI[Rust CLI] --> Jobs
   Jobs --> Store[SQLite + job assets]
   Jobs --> Render[Serialized render worker]
@@ -73,7 +73,7 @@ flowchart TB
   Transport <--> Device[Supported printer]
 ```
 
-Target ownership boundaries, added incrementally. The Python paths in section 1 describe the current implementation; this table describes future Rust/frontend components:
+Ownership boundaries in the Rust implementation and planned components:
 
 | Component | Contract / ownership |
 | --- | --- |
@@ -85,12 +85,12 @@ Target ownership boundaries, added incrementally. The Python paths in section 1 
 | Job service | Admission, snapshotting, state transitions, dispatch and cancellation |
 | SQLite storage | Transactions, migrations, asset lifecycle and retention |
 | Design serializer | Versioned design/template serialization and validation |
-| Tauri host / React UI | Typed intent and display; no frontend packet construction |
+| GPUI desktop host | Root view on the UI thread; native dialogs and window events; no protocol packet construction |
 | Rust CLI | Calls the same core/application service as the GUI |
 
 ## 3. Data model and persistence
 
-Store state in the platform application-data directory resolved by the host path API; use an app-specific directory on Windows, macOS and Linux rather than hardcoding a Windows path. The current Python log location remains `%LOCALAPPDATA%\NuPrint\`. Proposed layout:
+Store state in the app's platform data directory: `%APPDATA%\com.nuprint.desktop` on Windows, `~/Library/Application Support/com.nuprint.desktop` on macOS, and `$XDG_DATA_HOME/com.nuprint.desktop` on Linux (default `~/.local/share/com.nuprint.desktop`). `NUPRINT_DATA` overrides it for development and testing. The current Python log location remains `%LOCALAPPDATA%\NuPrint\`. The Microsoft Store package uses `%LOCALAPPDATA%\Packages\<family>\LocalState`.
 
 ```text
 state.sqlite3       jobs, page metadata, events, preferences, schema version
@@ -154,9 +154,9 @@ Do not interpret progress as a resend offset. No automatic reconnect-and-continu
 
 Mutex policy by invariant: the job store lock is recovered after a panic only if the SQLite connection validates (no open transaction, a query runs), else the service fails closed with `StorageInvalid`; caches, cancel-token maps, the hardware-holder record and the active-job slot (only ever replaced whole) clear their poison flag; custom-profile publication is a single insert under an `RwLock` whose map is always valid. `shutdown` returns `ShutdownOutcome`: it never releases the dispatcher, hardware or data-folder lock before the supervisor ends, and a `TimedOut` result leaves them held.
 
-One application service owns the dispatcher and database writes per OS user. Additional GUI/CLI invocations hand commands to that instance over local IPC. Save multiple printer targets, but allow only one active hardware print initially. Each printer's actor exclusively owns its session; do not permit interleaved jobs.
+Each desktop process owns its service, dispatcher and data directory; additional app windows use separate `window-N` folders. The CLI currently uses an in-memory service, so its queue is separate from the desktop app's. Save multiple printer targets, but allow only one active hardware print within a service. Each printer's actor exclusively owns its session; do not permit interleaved jobs.
 
-Use Tokio tasks, bounded channels and explicit cancellation/deadlines in Rust. Return structured events through the Tauri host. Cancellation is acknowledged after task unwinding and bounded disconnect cleanup, not immediately after setting a cancel flag. Prevent a second job from starting while the previous session is still being cleaned up. The current Python worker pattern is a reference, not the target runtime.
+Use Tokio tasks, bounded channels and explicit cancellation/deadlines in Rust. The desktop host forwards structured service events over a channel into the window; the GPUI root view and its entity updates stay on the UI thread. Cancellation is acknowledged after task unwinding and bounded disconnect cleanup, not immediately after setting a cancel flag. Prevent a second job from starting while the previous session is still being cleaned up. The current Python worker pattern is a reference, not the target runtime.
 
 Run rendering in a dedicated worker/process so large files do not block the desktop event loop. PDFium calls must be serialized within a process. If PDF rendering requires a hard timeout, terminate a dedicated render process rather than assuming an async timeout interrupts native PDFium work. UI preview responses carry a generation ID so an older render cannot replace newer edits.
 
@@ -194,7 +194,7 @@ Keep current packet validation and status logic for SC03h. Other drivers impleme
 
 ## 8. CLI handoff and operational limits (proposed)
 
-Use direct core calls from the Tauri host; use per-user named pipes on Windows and Unix-domain sockets on macOS/Linux for CLI handoff. Restrict endpoint access to the intended account. Version the request envelope; bound payload and file sizes; validate allowed operations. Prefer app-managed source copies over arbitrary caller-supplied paths. An admission receipt means the app accepted the job, not paper completion.
+The desktop host uses the shared `AppService`; the CLI currently creates its own in-memory service. Cross-process CLI handoff over named pipes or Unix-domain sockets remains proposed work. If added, restrict endpoint access to the intended account, version the request envelope, bound payload and file sizes, and validate allowed operations. Prefer app-managed source copies over arbitrary caller-supplied paths. An admission receipt means the app accepted the job, not paper completion.
 
 Map exceptions to stable error categories such as `device_not_found`, `service_mismatch`, `status_timeout`, `paper_out`, `cover_open`, `overheated`, `low_power`, `buffer_timeout`, `disconnected`, `render_invalid`, `storage_full` and `outcome_uncertain`. Preserve diagnostic details separately from readable UI recovery guidance.
 
@@ -202,6 +202,6 @@ Target UI response to cancel: acknowledge within 250 ms; transport cleanup may t
 
 ## 9. Release contract
 
-Lock Rust/frontend dependencies and native renderer builds. Include dependency license notices in distributions, validate a clean-clone build without `.tools/` or `apks/`, and exercise the packaged app on each claimed OS/model/firmware matrix entry. Signing, macOS notarization and installer delivery are separate release tasks. Keep saved designs across upgrades and test data migrations before distributing them.
+Lock Rust dependencies and native renderer builds. Include dependency license notices in distributions, validate a clean-clone build without `.tools/` or `apks/`, and exercise the packaged app on each claimed OS/model/firmware matrix entry. The release pipeline uses cargo-packager, cargo-generate-rpm and the MSIX script; its exact asset names and `latest.json` updater contract are in [rust-desktop-spec.md](rust-desktop-spec.md). Signing, macOS notarization and installer delivery remain release tasks. Preserve user data across upgrades and verify migrations before distributing them.
 
 Use [validation.md](validation.md) for release evidence. New architecture does not supersede the verified bit order, model limits or wire protocol unless new evidence and corresponding tests justify a change.

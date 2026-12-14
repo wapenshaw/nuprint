@@ -36,12 +36,12 @@ them before.
 
 - [ ] `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`
       and `cargo test --workspace --locked` pass locally.
-- [ ] `npm run typecheck` and `npm test` pass in `apps/tauri` (frontend changes).
+
 - [ ] One logical change per commit, Conventional Commits, no co-author
       trailer. **PRs are rebased, never squashed or merged**, so the commit
       messages are what lands in the history and in the changelog.
 - [ ] Tests land with the behaviour they cover.
-- [ ] `CHANGELOG.md`, the tags and the versions in `Cargo.toml`, `Cargo.lock`,
-      `package.json` and `tauri.conf.json` are untouched; they belong to release-please.
+- [ ] `CHANGELOG.md`, the tags and the versions in `Cargo.toml` and `Cargo.lock`
+      are untouched; they belong to release-please.
 - [ ] Documentation of current behaviour is updated.
 - [ ] This pull request is one thing.

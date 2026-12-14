@@ -4,7 +4,7 @@ The [user guide](user-guide.md) covers how to use NuPrint. This page records the
 
 ## Printers
 
-- **SC03h** (lowercase, names starting `SC03h-`): verified on Windows, macOS and Linux.
+- **SC03h** (lowercase, names starting `SC03h-`): the protocol has prior hardware evidence across Windows, macOS and Linux. The current desktop app has been exercised only in a Windows development build; paper output was not confirmed. See [validation](validation.md).
 - **Experimental models** are printers whose settings in the vendor's Android app are identical to the SC03h's. NuPrint shows them with an **Experimental** badge and asks you to confirm before you save one (in the CLI, pass `--allow-experimental`). They use the SC03h's tested settings but match only their own exact name, and NuPrint sends nothing until the printer shows the expected Bluetooth print service. [The APK printer catalog](apk-printer-models.md) lists these models and the evidence behind them.
 - **Everything else**, including uppercase names such as `SC03H-` or `X6H-` (which use different heat settings), shows up as an unknown device, and NuPrint never sends it print commands.
 
@@ -18,9 +18,11 @@ Check a download against the release's `SHA256SUMS` if you like. The Windows ins
 
 The `nuprint` CLI has no installer. You build it from source (see [building from source](building.md)).
 
-## NuPrint Slint
+## Data storage and multiple windows
 
-Each release also includes **NuPrint Slint**, the same app drawn natively with Slint instead of in a web view. Its files are `nuprint-slint_<version>_x64-setup.exe`, `nuprint-slint_<version>_aarch64.dmg`, `nuprint-slint_<version>_x64.dmg`, `nuprint-slint_<version>_amd64.deb` and `nuprint-slint_<version>_x86_64.AppImage` (there's no Slint `.rpm`; use the AppImage on Fedora). It uses the same printing engine, installs alongside NuPrint and keeps its own printers and queue. It's newer and less tested: its screens have been checked on Windows, printing from it hasn't been tested on paper yet, and it lacks two options (see the [Slint notes](building.md#slint-app)). It has the same screens as NuPrint.
+The desktop app keeps the same data identity as earlier installations. Its data directory is `%APPDATA%\com.nuprint.desktop` on Windows, `~/Library/Application Support/com.nuprint.desktop` on macOS, and `$XDG_DATA_HOME/com.nuprint.desktop` on Linux (default `~/.local/share/com.nuprint.desktop`). Set `NUPRINT_DATA` to override it for development or testing.
+
+A Microsoft Store (MSIX) copy stores data in `%LOCALAPPDATA%\Packages\<family>\LocalState` and is updated by the Store. Each app process owns its data directory. Additional running copies use sibling `window-N` subfolders and title their windows **NuPrint (N)**; their saved printers and queues are separate.
 
 ## The window
 
@@ -44,19 +46,17 @@ If NuPrint's own queue worker fails (an internal error, not a printer problem), 
 
 ## Appearance
 
-Light and dark also apply to the window's title bar. While NuPrint is open, the chosen icon replaces the little printer in the Dock on macOS, or on the window and taskbar elsewhere. Finder, Launchpad and shortcuts keep the little printer. NuPrint remembers all three choices.
+Light and dark also apply to the window's title bar. The app remembers its appearance, accent colour and icon choice. Choosing another icon changes only the in-app logo; the window, taskbar and macOS Dock keep the default app icon. A custom Dock icon for the icon choice is not implemented.
 
 ## Updates
 
-NuPrint checks for updates only when you press **Check for updates**, or at every start if you turn on **Check for updates when NuPrint starts**, which is off until you do. A check asks GitHub, where NuPrint is published. If a check at start finds a new release, the status bar tells you.
+NuPrint checks for updates when you press **Check for updates**, or at startup if you enable **Check for updates when NuPrint starts** (off by default). The app reads the single `latest.json` manifest on the latest GitHub release; compatible older installations use that same manifest. A failed check leaves the app unchanged.
 
-When a newer release exists, the Updates page shows what changed. **Install and restart** downloads it, checks its [signature](code-signing.md#updates), installs it and opens NuPrint again. Waiting jobs are kept, and none of them starts while the update installs. The button is unavailable while a job is printing, because closing the app would cancel the job. On Windows the installer shows its progress; if it can't start, NuPrint tells you and starts printing again once you restart it. On Linux the update matches how you installed NuPrint: the system asks for your password to install a new `.deb` or `.rpm`, and an AppImage is replaced where it is. **Release page** opens the release on GitHub.
+When a newer release exists, the Updates page shows what changed. On Windows and macOS, **Install and restart** downloads the signed update, verifies it, installs it in place and reopens NuPrint. Waiting jobs are kept, and none starts while the update installs. The button is unavailable while a job is printing. If installation cannot start, NuPrint explains that and requires a restart before printing again. On Linux, the app opens the release page so you can download the appropriate package.
 
-A copy installed from the Microsoft Store is updated by the Store. Its Updates page says so, and it never checks GitHub for a newer release. It also keeps its own saved printers, queue and log, apart from an installer copy's, and Windows removes them when the app is uninstalled.
+A Microsoft Store copy is updated by the Store. Its Updates page says so, and it does not check GitHub for updates. It keeps separate data in its package's `LocalState` folder; Windows removes that data when the app is uninstalled.
 
-NuPrint Slint updates itself the same way on Windows and macOS. On Linux it shows the new release, and **Download** opens the release page, where you can get the new package.
-
-Updating from inside the app works from the first release that has this page. To update an earlier version, install the new release's installer.
+The updater and in-place upgrade behavior have not yet been verified for the current desktop app. To update an earlier installation until that path is verified, use the new release's installer.
 
 ## Diagnostics and the log
 

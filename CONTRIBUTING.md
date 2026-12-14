@@ -10,13 +10,13 @@ Thanks for helping. NuPrint talks to real hardware that burns real paper, so the
 
 ## Development setup
 
-You need Rust (rustup installs the pinned toolchain from `rust-toolchain.toml`), Node.js 26 or newer, and on Linux the [Tauri system packages](https://tauri.app/start/prerequisites/) plus BlueZ development headers (`libdbus-1-dev`). Fetch PDFium once, because PDF tests and PDF preview need it:
+You need Rust (rustup installs the pinned toolchain from `rust-toolchain.toml`). On Linux, install the GPUI system development packages and BlueZ/D-Bus dependencies listed in [building from source](docs/building.md). Fetch PDFium once, because PDF tests and PDF preview need it:
 
 ```sh
 ./scripts/fetch-pdfium.sh        # Windows: .\scripts\fetch-pdfium.ps1
 ```
 
-Then run the app with `cd apps/tauri && npm ci && npx tauri dev`, or the CLI with `cargo run -p nuprint-cli -- --help`. [docs/building.md](docs/building.md) has the full command list. [docs/README.md](docs/README.md) indexes the architecture, protocol and validation documents.
+Run the desktop app with `cargo run -p nuprint-desktop`, or the CLI with `cargo run -p nuprint-cli -- --help`. [docs/building.md](docs/building.md) has the full command list. [docs/README.md](docs/README.md) indexes the architecture, protocol and validation documents.
 
 ## Before you open a pull request
 
@@ -26,18 +26,17 @@ Run the offline checks from the repository root. None of them needs a printer.
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
-(cd apps/tauri && npm ci && npm run typecheck && npm test)
+
 git diff --check
 ```
 
-- `cargo test -p nuprint-core` regenerates the TypeScript bindings in `apps/tauri/src/bindings`. Commit them together with the Rust type change.
-- For UI changes, run `npx tauri dev` and look at the screens you changed at the default window size. Include a screenshot in the pull request.
+- For UI changes, run `cargo run -p nuprint-desktop` and inspect the changed screens at the default window size. Include a screenshot in the pull request.
 - Update the documentation that describes current behaviour in the same pull request as the behaviour change. Keep planned work clearly marked as planned.
 
 ## Commits and pull requests
 
 - Branch from `master`, named `<type>/<kebab-summary>`, such as `fix/queue-cancel-race`. Nobody commits to `master` directly; it only moves through pull requests.
-- Commits follow [Conventional Commits](https://www.conventionalcommits.org): `<type>(<scope>): <subject>`, imperative and lowercase, no trailing period, 72 characters at most. Types in use are `feat`, `fix`, `perf`, `refactor`, `docs`, `test`, `ci` and `chore`. The scope is a crate or area (`protocol`, `transport`, `render`, `core`, `cli`, `desktop`, `slint`, `profiles`), or `deps` for a dependency update. The body explains **why**; the diff already says what. One logical change per commit, and never a co-author trailer.
+- Commits follow [Conventional Commits](https://www.conventionalcommits.org): `<type>(<scope>): <subject>`, imperative and lowercase, no trailing period, 72 characters at most. Types in use are `feat`, `fix`, `perf`, `refactor`, `docs`, `test`, `ci` and `chore`. The scope is a crate or area (`protocol`, `transport`, `render`, `core`, `cli`, `desktop`, `profiles`), or `deps` for a dependency update. The body explains **why**; the diff already says what. One logical change per commit, and never a co-author trailer.
 - `feat`, `fix`, `perf` and `refactor` commits become the changelog, so write their subjects for someone who uses NuPrint. A dependency update is `chore(deps)` whatever it updates, so it cuts no release on its own.
 - **Pull requests are merged by rebase.** Merge commits and squashing are disabled: a merge commit would put the pull request title into the history and a squash would collapse a pull request into one changelog line.
 - A pull request needs the approval of a code owner ([.github/CODEOWNERS](.github/CODEOWNERS)) and passing CI to merge. CI runs on its own only for the maintainer's pull requests. Anyone else's waits for approval: a fork's run is approved from the pull request, and a branch in this repository (Renovate's, a collaborator's) waits at the `Approval` job.
@@ -46,7 +45,7 @@ git diff --check
 
 ## Versions and releases
 
-[release-please](https://github.com/googleapis/release-please) owns versions, tags and `CHANGELOG.md`. Do not edit any of them by hand. From the Conventional Commits on `master` it keeps a release pull request open that bumps the version in `Cargo.toml`, `Cargo.lock`, `apps/tauri/package.json`, `package-lock.json` and `tauri.conf.json`; a `feat` bumps the minor version, a `fix` or `perf` the patch, and a `!` or `BREAKING CHANGE:` footer the major. Merging it tags `vX.Y.Z` and opens a draft release. The [release workflow](.github/workflows/release.yml) then builds the installers (Windows NSIS setup, macOS disk images for Apple silicon and Intel, Linux `.deb`), signs the files the apps install as updates, attaches them with `SHA256SUMS` and the update manifests the apps check (`latest.json`, `latest-slint.json`), and publishes the release. Signing needs the maintainer's updater key in the `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` repository secrets; without them the release fails rather than ship without updates.
+[release-please](https://github.com/googleapis/release-please) owns versions, tags and `CHANGELOG.md`. Do not edit any of them by hand. From Conventional Commits on `master` it keeps a release pull request open that bumps only `Cargo.toml` and `Cargo.lock`; a `feat` bumps the minor version, a `fix` or `perf` the patch, and a `!` or `BREAKING CHANGE:` footer the major. Merging it tags `vX.Y.Z` and opens a draft release. The [release workflow](.github/workflows/release.yml) builds the installers listed in the release contract ([Rust desktop specification](docs/rust-desktop-spec.md)), signs updater files, attaches `latest.json` and `SHA256SUMS`, and publishes the draft. CI uses the pinned Tauri CLI signer only for updater signatures with the maintainer's `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` secrets; without them the release fails rather than ship unsigned updates. Once published, the release is submitted to winget and the Microsoft Store when their secrets are set.
 
 ## Printer and protocol changes
 
