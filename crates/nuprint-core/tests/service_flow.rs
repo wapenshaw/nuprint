@@ -8,7 +8,7 @@ use std::time::Duration;
 use nuprint_core::api::*;
 use nuprint_core::{AppService, ErrorCode, ServiceConfig};
 use nuprint_protocol::iprint::{self, DIRECTION_RESPONSE, FrameDecoder, Iprint5178Driver, Iprint5178Params, opcode};
-use nuprint_protocol::{Density as D, PrintRequest};
+use nuprint_protocol::{Density as D, MonoBitmap, PrintRequest};
 use nuprint_transport::mock::{MockDevice, MockTransport, WriteHook};
 use nuprint_transport::{
     Advertisement, CharProps, CharacteristicInfo, Endpoint, Notification, ServiceInfo, TransportError, short_uuid,
@@ -155,7 +155,7 @@ impl Harness {
         let text = TextSpec { text: height_hint.into(), ..TextSpec::default() };
         self.service
             .render_preview(PreviewRequest {
-                generation: 1.0,
+                generation: 1,
                 profile_id: PROFILE.into(),
                 source: SourceSpec::Text(text),
             })
@@ -213,10 +213,9 @@ impl Harness {
     }
 }
 
-fn expected_bytes(preview_png: &[u8], feed_mm: u16) -> Vec<u8> {
-    let bitmap = nuprint_render::decode_png_mono(preview_png).unwrap();
+fn expected_bytes(bitmap: &MonoBitmap, feed_mm: u16) -> Vec<u8> {
     let driver = Iprint5178Driver::new(Iprint5178Params::sc03h_reference()).unwrap();
-    driver.encode_job(&PrintRequest { bitmap: &bitmap, density: D::Normal, trailing_feed_mm: feed_mm }).unwrap()
+    driver.encode_job(&PrintRequest { bitmap, density: D::Normal, trailing_feed_mm: feed_mm }).unwrap()
 }
 
 #[tokio::test(start_paused = true)]
@@ -225,7 +224,7 @@ async fn prints_exact_preview_bytes_and_confirms_ready() {
     let printer = h.save_first_printer().await;
     assert_eq!(printer.settings.feed_mm, 12);
     let preview = h.preview("Hello from NuPrint").await;
-    let png = h.service.preview_png(&preview.snapshot_id).unwrap();
+    let bitmap = h.service.preview_bitmap(&preview.snapshot_id).unwrap();
     let job = h.enqueue(&preview, &printer, "k1", 3);
     let done = h.wait_terminal(&job.id).await;
     assert_eq!(done.state, JobState::Completed, "{:?}", done.error);
@@ -234,7 +233,7 @@ async fn prints_exact_preview_bytes_and_confirms_ready() {
     assert!(!done.content_retained, "completed content is deleted by default");
     assert_eq!(done.bytes_sent, done.bytes_total);
     // The printed raster is exactly the displayed preview, encoded like the Python reference.
-    assert_eq!(h.print_bytes_written(), expected_bytes(&png, 3));
+    assert_eq!(h.print_bytes_written(), expected_bytes(&bitmap, 3));
     let log = h.transport.log();
     assert_eq!((log.connects, log.disconnects), (1, 1));
     assert_eq!(log.subscriptions.len(), 2);
@@ -261,14 +260,14 @@ async fn experimental_model_needs_opt_in_then_prints_like_sc03h() {
     let text = TextSpec { text: "Hello X6h".into(), ..TextSpec::default() };
     let preview = h
         .service
-        .render_preview(PreviewRequest { generation: 1.0, profile_id: X6H.into(), source: SourceSpec::Text(text) })
+        .render_preview(PreviewRequest { generation: 1, profile_id: X6H.into(), source: SourceSpec::Text(text) })
         .await
         .unwrap();
-    let png = h.service.preview_png(&preview.snapshot_id).unwrap();
+    let bitmap = h.service.preview_bitmap(&preview.snapshot_id).unwrap();
     let job = h.enqueue(&preview, &printer, "k1", 3);
     let done = h.wait_terminal(&job.id).await;
     assert_eq!(done.state, JobState::Completed, "{:?}", done.error);
-    assert_eq!(h.print_bytes_written(), expected_bytes(&png, 3));
+    assert_eq!(h.print_bytes_written(), expected_bytes(&bitmap, 3));
 }
 
 /// The settings document of a saved printer, edited through `f`.
@@ -303,19 +302,19 @@ async fn edited_settings_print_with_the_new_values_survive_restart_and_reset() {
     let preview = h
         .service
         .render_preview(PreviewRequest {
-            generation: 1.0,
+            generation: 1,
             profile_id: custom.profile_id.clone(),
             source: SourceSpec::Text(text),
         })
         .await
         .unwrap();
-    let png = h.service.preview_png(&preview.snapshot_id).unwrap();
+    let bitmap = h.service.preview_bitmap(&preview.snapshot_id).unwrap();
     let job = h.enqueue(&preview, &custom, "k1", 3);
     let done = h.wait_terminal(&job.id).await;
     assert_eq!(done.state, JobState::Completed, "{:?}", done.error);
     let mut params = Iprint5178Params::sc03h_reference();
     params.energy.insert(D::Normal, 4000);
-    let bitmap = nuprint_render::decode_png_mono(&png).unwrap();
+
     let expected = Iprint5178Driver::new(params)
         .unwrap()
         .encode_job(&PrintRequest { bitmap: &bitmap, density: D::Normal, trailing_feed_mm: 3 })
@@ -527,7 +526,7 @@ async fn a_failed_first_print_write_is_uncertain_not_unsent() {
     let done = h.wait_terminal(&h.enqueue(&preview, &printer, "k", 12).id).await;
     assert_eq!(done.state, JobState::Uncertain);
     assert!(done.partial_output_possible);
-    assert_eq!(done.bytes_sent, 0.0, "only confirmed writes are counted as sent");
+    assert_eq!(done.bytes_sent, 0, "only confirmed writes are counted as sent");
 }
 
 #[tokio::test(start_paused = true)]
@@ -609,7 +608,7 @@ async fn the_ready_deadline_bounds_a_long_status_wait() {
     let preview = h
         .service
         .render_preview(PreviewRequest {
-            generation: 1.0,
+            generation: 1,
             profile_id: custom.profile_id.clone(),
             source: SourceSpec::Text(TextSpec { text: "Wait".into(), ..TextSpec::default() }),
         })
@@ -657,11 +656,11 @@ async fn zero_feed_omits_feed_but_still_waits_for_ready() {
     let mut h = start(vec![sc03h("SC03h-TEST", Sim::default())], None);
     let printer = h.save_first_printer().await;
     let preview = h.preview("No feed").await;
-    let png = h.service.preview_png(&preview.snapshot_id).unwrap();
+    let bitmap = h.service.preview_bitmap(&preview.snapshot_id).unwrap();
     let done = h.wait_terminal(&h.enqueue(&preview, &printer, "k", 0).id).await;
     assert_eq!(done.state, JobState::Completed);
     let written = h.print_bytes_written();
-    assert_eq!(written, expected_bytes(&png, 0));
+    assert_eq!(written, expected_bytes(&bitmap, 0));
     assert!(!written.array_windows().any(|w| *w == [0x51, 0x78, opcode::FEED]));
     // Status queried before printing and polled afterwards.
     let status = iprint::command(opcode::STATUS, &[0]);
@@ -779,20 +778,20 @@ async fn queue_shows_a_kept_job_page_but_not_a_completed_one() {
     let mut h = start(vec![sc03h("SC03h-TEST", Sim { statuses: vec![0x02, 0x00], ..Sim::default() })], None);
     let printer = h.save_first_printer().await;
     let preview = h.preview("Kept").await;
-    let shown = nuprint_render::decode_png_mono(&h.service.preview_png(&preview.snapshot_id).unwrap()).unwrap();
+    let shown = h.service.preview_bitmap(&preview.snapshot_id).unwrap();
 
     // Failed (cover open): the content is kept for a retry, so the queue can show it.
     let failed = h.wait_terminal(&h.enqueue(&preview, &printer, "k1", 12).id).await;
     assert!(failed.content_retained);
     let page = h.service.job_page_png(&failed.id).expect("kept page");
-    assert_eq!(nuprint_render::decode_png_mono(&page).unwrap(), shown);
+    assert_eq!(nuprint_render::decode_png_mono(&page).unwrap(), *shown);
 
     // Completed: the print data is deleted, but the queue keeps the first page as a preview.
     let done = h.wait_terminal(&h.enqueue(&preview, &printer, "k2", 12).id).await;
     assert_eq!(done.state, JobState::Completed, "{:?}", done.error);
     assert!(!done.content_retained);
     let kept = h.service.job_page_png(&done.id).expect("kept preview");
-    assert_eq!(nuprint_render::decode_png_mono(&kept).unwrap(), shown);
+    assert_eq!(nuprint_render::decode_png_mono(&kept).unwrap(), *shown);
     assert!(h.service.retry_job(&done.id, "again".into()).is_err(), "the preview is not print data");
     h.service.remove_job(&done.id).unwrap();
     assert!(h.service.job_page_png(&done.id).is_none(), "removing the job removes its preview");
@@ -902,9 +901,9 @@ async fn an_update_waits_for_the_print_and_jobs_wait_for_the_update() {
 #[tokio::test(start_paused = true)]
 async fn preview_for_other_profile_revision_or_stale_generation_is_rejected() {
     let h = start(vec![sc03h("SC03h-TEST", Sim::default())], None);
-    let newer = PreviewRequest { generation: 5.0, profile_id: PROFILE.into(), source: SourceSpec::TestPattern };
+    let newer = PreviewRequest { generation: 5, profile_id: PROFILE.into(), source: SourceSpec::TestPattern };
     h.service.render_preview(newer).await.unwrap();
-    let older = PreviewRequest { generation: 4.0, profile_id: PROFILE.into(), source: SourceSpec::TestPattern };
+    let older = PreviewRequest { generation: 4, profile_id: PROFILE.into(), source: SourceSpec::TestPattern };
     assert_eq!(h.service.render_preview(older).await.unwrap_err().code, ErrorCode::StalePreview);
     let missing = h.service.enqueue(EnqueueRequest {
         snapshot_id: "nope".into(),
@@ -1113,7 +1112,7 @@ async fn a_profile_edit_that_cannot_be_saved_changes_nothing() {
     let preview = h
         .service
         .render_preview(PreviewRequest {
-            generation: 1.0,
+            generation: 1,
             profile_id: printer.profile_id.clone(),
             source: SourceSpec::TestPattern,
         })
@@ -1242,7 +1241,7 @@ async fn redacted_diagnostics_hide_names_in_errors_edits_and_odd_titles() {
 
     // A title holding the end-of-redaction marker.
     let source = SourceSpec::TestPattern;
-    let preview = PreviewRequest { generation: 1.0, profile_id: printer.profile_id.clone(), source };
+    let preview = PreviewRequest { generation: 1, profile_id: printer.profile_id.clone(), source };
     let preview = service.render_preview(preview).await.unwrap();
     service
         .enqueue(EnqueueRequest {
@@ -1273,7 +1272,7 @@ async fn redacted_diagnostics_hide_names_in_errors_edits_and_odd_titles() {
 #[path = "service_flow/dispatcher_failure.rs"]
 mod dispatcher_failure;
 
-fn text_request(generation: f64, text: &str) -> PreviewRequest {
+fn text_request(generation: u64, text: &str) -> PreviewRequest {
     PreviewRequest {
         generation,
         profile_id: PROFILE.into(),
@@ -1284,24 +1283,24 @@ fn text_request(generation: f64, text: &str) -> PreviewRequest {
 #[tokio::test(start_paused = true)]
 async fn a_preview_burst_publishes_only_the_newest_and_matches_a_lone_render() {
     let h = start(vec![sc03h("SC03h-TEST", Sim::default())], None);
-    let baseline = h.service.render_preview(text_request(1.0, "Burst target")).await.unwrap();
-    let baseline_png = h.service.preview_png(&baseline.snapshot_id).unwrap();
+    let baseline = h.service.render_preview(text_request(1, "Burst target")).await.unwrap();
+    let baseline_bitmap = h.service.preview_bitmap(&baseline.snapshot_id).unwrap();
 
     let mut tasks = Vec::new();
     for n in 0..20u32 {
         let service = h.service.clone();
         // The last request renders the same text as the baseline; earlier ones differ.
         let text = if n == 19 { "Burst target".to_owned() } else { format!("Burst {n}") };
-        tasks.push(tokio::spawn(async move { service.render_preview(text_request(2.0 + f64::from(n), &text)).await }));
+        tasks.push(tokio::spawn(async move { service.render_preview(text_request(2 + u64::from(n), &text)).await }));
     }
     let mut results = Vec::new();
     for task in tasks {
         results.push(task.await.unwrap());
     }
     let latest = results.pop().unwrap().expect("the newest request completes");
-    assert_eq!(latest.generation, 21.0);
+    assert_eq!(latest.generation, 21);
     assert_eq!(latest.sha256, baseline.sha256, "same bitmap as an unqueued render");
-    assert_eq!(*h.service.preview_png(&latest.snapshot_id).unwrap(), *baseline_png, "same preview pixels");
+    assert_eq!(*h.service.preview_bitmap(&latest.snapshot_id).unwrap(), *baseline_bitmap, "same preview pixels");
     for result in &results {
         if let Err(e) = result {
             assert_eq!(e.code, ErrorCode::StalePreview, "older requests only ever report StalePreview");
@@ -1310,7 +1309,7 @@ async fn a_preview_burst_publishes_only_the_newest_and_matches_a_lone_render() {
     let stale = results.iter().filter(|r| r.is_err()).count();
     assert!(stale >= 17, "all but the active request were replaced before rendering, got {stale}");
     // A request older than one already accepted is refused outright.
-    let err = h.service.render_preview(text_request(3.0, "late")).await.unwrap_err();
+    let err = h.service.render_preview(text_request(3, "late")).await.unwrap_err();
     assert_eq!(err.code, ErrorCode::StalePreview);
 }
 
@@ -1318,6 +1317,6 @@ async fn a_preview_burst_publishes_only_the_newest_and_matches_a_lone_render() {
 async fn previews_stop_after_shutdown() {
     let h = start(vec![sc03h("SC03h-TEST", Sim::default())], None);
     h.service.shutdown(Duration::from_secs(1)).await;
-    let err = h.service.render_preview(text_request(1.0, "late")).await.unwrap_err();
+    let err = h.service.render_preview(text_request(1, "late")).await.unwrap_err();
     assert_eq!(err.code, ErrorCode::Cancelled);
 }

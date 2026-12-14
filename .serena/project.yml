@@ -16,7 +16,7 @@ project_name: NuPrint
 #   python_pyrefly         python_ty              qml                    r                      rego
 #   ruby                   ruby_solargraph        rust                   scala                  scss
 #   solidity               svelte                 swift                  systemverilog          terraform
-#   toml                   typescript             typescript_vts         vue                    wolfram
+#   toml                   vue                    wolfram
 #   yaml                   zig
 #   (This list may be outdated; generated with scripts/print_language_list.py;
 #   For the current list, see values of the LanguageServerId enum here:
@@ -24,11 +24,6 @@ project_name: NuPrint
 # For some languages, there are several alternative language servers, e.g. csharp_omnisharp, ruby_solargraph.)
 # Note:
 #   - For C, use cpp
-#   - For JavaScript, use typescript
-#   - For Angular projects, use angular (subsumes typescript+html; requires `npm install` in the project root)
-#   - For Astro projects, use astro (subsumes typescript/javascript for .astro projects; requires npm)
-#   - For Svelte projects, use svelte (subsumes typescript/javascript for .svelte projects; requires npm)
-#   - For Deno projects, use deno (serves the same .ts/.js files as typescript; requires the deno CLI on PATH)
 #   - For SCSS / Sass / plain CSS, use scss (some-sass-language-server handles all three)
 #   - For Free Pascal/Lazarus, use pascal
 #   - External Python adapters may add further registered IDs; install the adapter package first
@@ -68,7 +63,7 @@ ignore_all_files_in_gitignore: true
 # Note: global ignored_paths from serena_config.yml are also applied additively.
 ignored_paths:
 - poc/**
-- apps/tauri/src/**
+
 - .claude/**
 
 # whether the project is in read-only mode

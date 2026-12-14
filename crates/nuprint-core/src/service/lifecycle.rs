@@ -100,7 +100,7 @@ impl AppService {
                 }
             }
             .into(),
-            at_ms: now_ms() as f64,
+            at_ms: now_ms(),
             job_id: job_id.clone(),
         };
         if self.inner.fault.set(fault.clone()).is_err() {

@@ -37,8 +37,8 @@ pub fn summarize(job: &JobRow, pages: &[PageRow]) -> JobSummary {
         printer_name: job.printer_name.clone(),
         profile_id: job.profile_id.clone(),
         profile_revision: job.profile_revision,
-        created_ms: job.created_ms as f64,
-        updated_ms: job.updated_ms as f64,
+        created_ms: job.created_ms,
+        updated_ms: job.updated_ms,
         copies: job.copies,
         pages: pages.len() as u32,
         width,
@@ -46,13 +46,13 @@ pub fn summarize(job: &JobRow, pages: &[PageRow]) -> JobSummary {
         density: job.density,
         feed_mm: job.feed_mm,
         paper_mm: paper_mm(raster_mm, job.copies, job.feed_mm),
-        bytes_total: job.bytes_total as f64,
-        bytes_sent: job.bytes_sent as f64,
+        bytes_total: job.bytes_total as u64,
+        bytes_sent: job.bytes_sent as u64,
         error: job.error.clone(),
         partial_output_possible: job.partial_output,
         content_retained: job.content_retained,
         retry_of: job.retry_of.clone(),
-        revision: job.revision as f64,
+        revision: job.revision,
     }
 }
 

@@ -68,11 +68,11 @@ impl AppService {
             if logs.len() >= MAX_LOG_LINES {
                 logs.pop_front();
             }
-            logs.push_back(LogLine { seq, at_ms: at_ms as f64, level, message });
+            logs.push_back(LogLine { seq, at_ms, level, message });
             if let (Some(writer), Some(text)) = (&self.inner.log_writer, file_line) {
                 writer.submit(level, text);
             }
-            LogLine { seq, at_ms: at_ms as f64, level, message: plain }
+            LogLine { seq, at_ms, level, message: plain }
         };
         match level {
             LogLevel::Error => tracing::error!("{}", line.message),

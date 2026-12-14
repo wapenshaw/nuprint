@@ -341,8 +341,8 @@ impl AppService {
                                 seq: self.next_seq(),
                                 job_id: job_id.clone(),
                                 attempt_id: attempt_id.to_owned(),
-                                bytes_sent: done as f64,
-                                bytes_total: total as f64,
+                                bytes_sent: done as u64,
+                                bytes_total: total as u64,
                             });
                         }
                     }

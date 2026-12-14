@@ -11,15 +11,12 @@ __pycache__/
 poc/python/build/
 poc/python/dist/
 
-# Rust / Tauri
+# Rust
 /target/
 vendor/
-apps/tauri/src-tauri/gen/schemas/
-apps/tauri/src-tauri/resources/pdfium/
 
-# Frontend
+# nuprint.app's build tooling (site/)
 node_modules/
-apps/tauri/dist/
 
 # Serena's machine-local index and memories (share only the project settings).
 /.serena/*

@@ -71,7 +71,7 @@ impl AppService {
             }
         }
         Ok(DiagnosticsReport {
-            generated_ms: now_ms() as f64,
+            generated_ms: now_ms(),
             app,
             adapter: self.adapter_status().await,
             profiles,

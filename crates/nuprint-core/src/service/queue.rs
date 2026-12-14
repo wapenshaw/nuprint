@@ -1,5 +1,7 @@
 //! Admitting jobs from preview snapshots and the queue's queries and controls.
 
+use std::borrow::Borrow;
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use nuprint_protocol::{ExchangePlan, MonoBitmap, PrintRequest, PrinterDriver};
@@ -29,15 +31,16 @@ impl AppService {
 
     /// One plan per copy and page in print order, as (copy, page index, plan). The extra
     /// feed is added once, after the last page of the last copy.
-    pub(super) fn plan_pages(
+    pub(super) fn plan_pages<B: Borrow<MonoBitmap>>(
         driver: &dyn PrinterDriver,
         job: &JobRow,
-        pages: &[(u32, MonoBitmap)],
+        pages: &[(u32, B)],
     ) -> AppResult<Vec<(u16, usize, ExchangePlan)>> {
         let mut plans = Vec::with_capacity(usize::from(job.copies) * pages.len());
         for copy in 0..job.copies {
             for (index, (_, bitmap)) in pages.iter().enumerate() {
                 let last = copy + 1 == job.copies && index + 1 == pages.len();
+                let bitmap = bitmap.borrow();
                 let request =
                     PrintRequest { bitmap, density: job.density, trailing_feed_mm: if last { job.feed_mm } else { 0 } };
                 plans.push((copy, index, driver.plan_job(&request)?));
@@ -108,12 +111,13 @@ impl AppService {
             retry_of: None,
             revision: 0,
         };
-        let plans = Self::plan_pages(resolved.driver.as_ref(), &job, &snapshot.pages)?;
+        let pages = [(snapshot.source_page, Arc::clone(&snapshot.bitmap))];
+        let plans = Self::plan_pages(resolved.driver.as_ref(), &job, &pages)?;
         job.bytes_total = plans.iter().map(|(_, _, plan)| plan.print_bytes() as i64).sum();
-        self.admit(job, &snapshot.pages)
+        self.admit(job, &pages)
     }
 
-    fn admit(&self, mut job: JobRow, pages: &[(u32, MonoBitmap)]) -> AppResult<JobSummary> {
+    fn admit<B: Borrow<MonoBitmap>>(&self, mut job: JobRow, pages: &[(u32, B)]) -> AppResult<JobSummary> {
         // A job added now would wait for a queue that cannot run until the app restarts.
         if let Some(error) = self.fault_error() {
             return Err(error);
@@ -125,7 +129,7 @@ impl AppService {
                 "The queue is full. Remove finished jobs or clear history.",
             ));
         }
-        let new_bytes: i64 = pages.iter().map(|(_, b)| b.data().len() as i64).sum();
+        let new_bytes: i64 = pages.iter().map(|(_, bitmap)| bitmap.borrow().data().len() as i64).sum();
         if store.retained_content_bytes()? + new_bytes > MAX_RETAINED_BYTES {
             return Err(AppError::new(
                 ErrorCode::QueueFull,
@@ -137,11 +141,12 @@ impl AppService {
         let per_page: Vec<i64> = pages
             .iter()
             .map(|(_, bitmap)| {
+                let bitmap = bitmap.borrow();
                 let request = PrintRequest { bitmap, density: job.density, trailing_feed_mm: 0 };
                 driver.as_ref().and_then(|d| d.plan_job(&request).ok()).map_or(0, |p| p.print_bytes() as i64)
             })
             .collect();
-        store.insert_job(&job, pages, &per_page)?;
+        store.insert_job_shared(&job, pages, &per_page)?;
         drop(store);
         self.log(
             LogLevel::Info,
@@ -166,10 +171,10 @@ impl AppService {
     pub fn list_jobs(&self) -> AppResult<QueueSnapshot> {
         let store = self.store();
         let jobs = store.list_jobs_with_pages(200)?.iter().map(|(row, pages)| summarize(row, pages)).collect();
-        let seq = self.inner.seq.load(Ordering::SeqCst) as f64;
+        let seq = self.inner.seq.load(Ordering::SeqCst);
         Ok(QueueSnapshot {
             held: self.inner.held.load(Ordering::Relaxed) || self.inner.fault.get().is_some(),
-            revision: store.revision() as f64,
+            revision: store.revision(),
             seq,
             jobs,
             fault: self.inner.fault.get().cloned(),

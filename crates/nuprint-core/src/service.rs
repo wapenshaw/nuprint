@@ -1,5 +1,5 @@
 //! The application service: one instance owns the queue, dispatcher, storage and all
-//! Bluetooth activity for this process. The Tauri host and the CLI both drive it.
+//! Bluetooth activity for this process. The desktop app and CLI both drive it.
 
 mod diagnostics;
 mod dispatch;
@@ -430,8 +430,8 @@ impl AppService {
         }
     }
 
-    fn next_seq(&self) -> f64 {
-        self.inner.seq.fetch_add(1, Ordering::Relaxed) as f64 + 1.0
+    fn next_seq(&self) -> u64 {
+        self.inner.seq.fetch_add(1, Ordering::Relaxed) + 1
     }
 
     fn emit(&self, event: AppEvent) {
@@ -469,16 +469,17 @@ mod tests {
         let path = dir.path().join("dot.png");
         fs::write(&path, &png).unwrap();
         let info = service.import_source(&path).await.unwrap();
-        assert_eq!((info.kind, info.bytes, info.name.as_str()), (SourceKind::Image, png.len() as f64, "dot.png"));
+        assert_eq!((info.kind, info.bytes, info.name.as_str()), (SourceKind::Image, png.len() as u64, "dot.png"));
 
         let profile_id = service.profiles()[0].id.clone();
         let preview = service
-            .render_preview(PreviewRequest { generation: 1.0, profile_id, source: SourceSpec::TestPattern })
+            .render_preview(PreviewRequest { generation: 1, profile_id, source: SourceSpec::TestPattern })
             .await
             .unwrap();
         let saved = dir.path().join("preview.png");
         service.save_preview_png(&preview.snapshot_id, &saved).await.unwrap();
-        assert_eq!(fs::read(&saved).unwrap(), *service.preview_png(&preview.snapshot_id).unwrap());
+        let bitmap = service.preview_bitmap(&preview.snapshot_id).unwrap();
+        assert_eq!(fs::read(&saved).unwrap(), nuprint_render::encode_png(&bitmap));
 
         let report = dir.path().join("report.json");
         service.export_diagnostics(&report, false).await.unwrap();

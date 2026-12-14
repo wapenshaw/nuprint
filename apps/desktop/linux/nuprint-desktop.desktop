@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=NuPrint
+Comment=Print to small Bluetooth thermal printers
+Exec=nuprint-desktop
+Icon=nuprint-desktop
+Categories=Utility;
+Terminal=false
+StartupWMClass=com.nuprint.desktop
