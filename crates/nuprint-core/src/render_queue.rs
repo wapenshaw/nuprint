@@ -19,7 +19,7 @@ fn stale() -> AppError {
 
 struct State {
     /// Highest generation accepted so far; lower generations are refused outright.
-    latest_generation: f64,
+    latest_generation: u64,
     /// Acceptance order. The request holding `latest_seq` is the only one allowed to publish.
     next_seq: u64,
     latest_seq: u64,
@@ -54,14 +54,14 @@ impl RenderQueue {
     pub(crate) fn new() -> Arc<Self> {
         Arc::new(Self {
             slot: Arc::new(Semaphore::new(1)),
-            state: Mutex::new(State { latest_generation: f64::MIN, next_seq: 0, latest_seq: 0, pending: None }),
+            state: Mutex::new(State { latest_generation: 0, next_seq: 0, latest_seq: 0, pending: None }),
         })
     }
 
     /// Accept a request unless a higher generation was already seen. An equal generation is
     /// accepted and, being newer in arrival order, supersedes the earlier one. The previous
     /// waiting request, if any, is released as stale.
-    pub(crate) fn admit(&self, generation: f64) -> AppResult<Ticket> {
+    pub(crate) fn admit(&self, generation: u64) -> AppResult<Ticket> {
         let mut state = relock(&self.state);
         if generation < state.latest_generation {
             return Err(stale());
@@ -195,7 +195,7 @@ mod tests {
 
         let (started_tx, started_rx) = mpsc::channel();
         let (release_tx, release_rx) = mpsc::channel();
-        let mut first = queue.admit(1.0).unwrap();
+        let mut first = queue.admit(1).unwrap();
         let q = queue.clone();
         let s = shutdown.clone();
         let first_task = tokio::spawn(async move { q.run(&mut first, &s, held(started_tx, release_rx, 1)).await });
@@ -204,7 +204,7 @@ mod tests {
         // Ten more arrive while the first holds the slot; only the last may survive.
         let mut waiters = Vec::new();
         for generation in 2..12u32 {
-            let mut ticket = queue.admit(f64::from(generation)).unwrap();
+            let mut ticket = queue.admit(u64::from(generation)).unwrap();
             let q = queue.clone();
             let s = shutdown.clone();
             let runs = runs.clone();
@@ -237,12 +237,12 @@ mod tests {
     #[tokio::test]
     async fn only_the_newest_accepted_request_may_publish() {
         let queue = RenderQueue::new();
-        let old = queue.admit(1.0).unwrap();
-        let equal = queue.admit(1.0).unwrap();
+        let old = queue.admit(1).unwrap();
+        let equal = queue.admit(1).unwrap();
         assert!(queue.publish(&old, || ()).is_err(), "an older arrival is overtaken, even at an equal generation");
         assert_eq!(queue.publish(&equal, || 7).unwrap(), 7);
-        let newer = queue.admit(2.0).unwrap();
-        assert_eq!(queue.admit(1.5).err().unwrap().code, ErrorCode::StalePreview);
+        let newer = queue.admit(2).unwrap();
+        assert_eq!(queue.admit(1).err().unwrap().code, ErrorCode::StalePreview);
         assert!(queue.publish(&equal, || ()).is_err());
         assert!(queue.publish(&newer, || ()).is_ok());
     }
@@ -253,7 +253,7 @@ mod tests {
         let shutdown = CancellationToken::new();
         let (started_tx, started_rx) = mpsc::channel();
         let (release_tx, release_rx) = mpsc::channel::<()>();
-        let mut ticket = queue.admit(1.0).unwrap();
+        let mut ticket = queue.admit(1).unwrap();
         let q = queue.clone();
         let s = shutdown.clone();
         let task = tokio::spawn(async move {
@@ -265,7 +265,7 @@ mod tests {
             .await
         });
         tokio::task::spawn_blocking(move || started_rx.recv().unwrap()).await.unwrap();
-        let _newer = queue.admit(2.0).unwrap();
+        let _newer = queue.admit(2).unwrap();
         release_tx.send(()).unwrap();
         assert_eq!(task.await.unwrap().unwrap_err().code, ErrorCode::StalePreview);
         assert_eq!(queue.free_slots(), 1);
@@ -277,7 +277,7 @@ mod tests {
         let shutdown = CancellationToken::new();
         let (started_tx, started_rx) = mpsc::channel();
         let (release_tx, release_rx) = mpsc::channel();
-        let mut ticket = queue.admit(1.0).unwrap();
+        let mut ticket = queue.admit(1).unwrap();
         let q = queue.clone();
         let s = shutdown.clone();
         let task = tokio::spawn(async move { q.run(&mut ticket, &s, held(started_tx, release_rx, 1)).await });
@@ -289,7 +289,7 @@ mod tests {
         assert_eq!(queue.free_slots(), 0, "the closure still owns the slot");
 
         // A later request waits instead of running beside the orphaned native call.
-        let mut next = queue.admit(2.0).unwrap();
+        let mut next = queue.admit(2).unwrap();
         let q = queue.clone();
         let s = shutdown.clone();
         let next_task = tokio::spawn(async move { q.run(&mut next, &s, |_| Ok(Some(2u32))).await });
@@ -306,7 +306,7 @@ mod tests {
         let queue = RenderQueue::new();
         let shutdown = CancellationToken::new();
 
-        let mut ticket = queue.admit(1.0).unwrap();
+        let mut ticket = queue.admit(1).unwrap();
         let err = queue
             .run(&mut ticket, &shutdown, |_| -> AppResult<Option<()>> { Err(AppError::invalid("bad")) })
             .await
@@ -314,7 +314,7 @@ mod tests {
         assert_eq!(err.code, ErrorCode::InvalidInput);
         assert_eq!(queue.free_slots(), 1);
 
-        let mut ticket = queue.admit(2.0).unwrap();
+        let mut ticket = queue.admit(2).unwrap();
         let err = queue
             .run(&mut ticket, &shutdown, |_| -> AppResult<Option<()>> { panic!("native crash") })
             .await
@@ -322,7 +322,7 @@ mod tests {
         assert_eq!(err.code, ErrorCode::Internal);
         assert_eq!(queue.free_slots(), 1);
 
-        let mut ticket = queue.admit(3.0).unwrap();
+        let mut ticket = queue.admit(3).unwrap();
         assert_eq!(queue.run(&mut ticket, &shutdown, |_| Ok(Some(5u8))).await.unwrap(), 5);
     }
 
@@ -332,13 +332,13 @@ mod tests {
         let shutdown = CancellationToken::new();
         let (started_tx, started_rx) = mpsc::channel();
         let (release_tx, release_rx) = mpsc::channel();
-        let mut first = queue.admit(1.0).unwrap();
+        let mut first = queue.admit(1).unwrap();
         let q = queue.clone();
         let s = shutdown.clone();
         let running = tokio::spawn(async move { q.run(&mut first, &s, held(started_tx, release_rx, 1)).await });
         tokio::task::spawn_blocking(move || started_rx.recv().unwrap()).await.unwrap();
 
-        let mut waiting = queue.admit(2.0).unwrap();
+        let mut waiting = queue.admit(2).unwrap();
         let q = queue.clone();
         let s = shutdown.clone();
         let waiter = tokio::spawn(async move { q.run(&mut waiting, &s, |_| Ok(Some(2u32))).await });
@@ -347,7 +347,7 @@ mod tests {
         assert_eq!(waiter.await.unwrap().unwrap_err().code, ErrorCode::Cancelled);
         assert_eq!(queue.free_slots(), 0, "the in-flight native call still owns the slot");
 
-        let mut late = queue.admit(3.0).unwrap();
+        let mut late = queue.admit(3).unwrap();
         assert_eq!(queue.run(&mut late, &shutdown, |_| Ok(Some(3u32))).await.unwrap_err().code, ErrorCode::Cancelled);
 
         release_tx.send(()).unwrap();
@@ -373,7 +373,7 @@ mod tests {
             .await
         });
         tokio::task::spawn_blocking(move || started_rx.recv().unwrap()).await.unwrap();
-        let mut ticket = queue.admit(1.0).unwrap();
+        let mut ticket = queue.admit(1).unwrap();
         let q = queue.clone();
         let s = shutdown.clone();
         let preview = tokio::spawn(async move { q.run(&mut ticket, &s, |_| Ok(Some(2u8))).await });

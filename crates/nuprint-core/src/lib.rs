@@ -1,7 +1,7 @@
-//! NuPrint application service shared by the Tauri desktop host and the CLI.
+//! NuPrint application service used by the desktop app and CLI.
 //!
-//! Owns profile resolution, printer sessions, durable jobs and storage. It does not
-//! depend on Tauri, a WebView or OS-specific APIs; transports supply Bluetooth.
+//! Owns profile resolution, printer sessions, durable jobs and storage. It stays
+//! independent of desktop UI and OS-specific APIs; transports supply Bluetooth.
 //!
 //! Start with [`AppService::start`] (needs a Tokio runtime) and shut it down with
 //! [`AppService::shutdown`]. Three contracts are worth reading first:

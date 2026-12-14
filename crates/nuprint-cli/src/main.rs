@@ -473,7 +473,7 @@ impl Runner {
     async fn render(&self, profile_id: &str, source: SourceSpec) -> Result<PreviewResult> {
         let preview = self
             .service
-            .render_preview(PreviewRequest { generation: 1.0, profile_id: profile_id.into(), source })
+            .render_preview(PreviewRequest { generation: 1, profile_id: profile_id.into(), source })
             .await?;
         for warning in &preview.warnings {
             eprintln!("warning: {warning}");
@@ -495,9 +495,9 @@ impl Runner {
             };
             match event {
                 AppEvent::JobProgress { job_id: id, bytes_sent, bytes_total, .. }
-                    if id == job_id && bytes_total > 0.0 =>
+                    if id == job_id && bytes_total > 0 =>
                 {
-                    let pct = (bytes_sent / bytes_total * 100.0).floor() as u32;
+                    let pct = (u128::from(bytes_sent) * 100 / u128::from(bytes_total)) as u32;
                     if last_pct.is_none_or(|p| pct >= p + 10 || pct == 100) {
                         eprintln!("  sent {pct}%");
                         last_pct = Some(pct);

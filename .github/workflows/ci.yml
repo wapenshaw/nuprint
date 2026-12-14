@@ -28,7 +28,7 @@ jobs:
       - run: echo "approved by a reviewer of the ci-approval environment"
 
   # Whether the pull request touches anything besides the website. A site-only
-  # change skips the Rust, frontend and Python checks: the jobs still report, so
+  # change skips the Rust and Python checks: the jobs still report, so
   # the required checks pass. It reads the file list from the API and runs no
   # pull request code, so it needs no approval.
   changes:
@@ -76,14 +76,16 @@ jobs:
       - uses: actions/checkout@v7
         if: env.CODE == 'true'
 
+      # D-Bus for Bluetooth, GPUI's windowing and font libraries, and GTK for file dialogs.
       - name: Linux system packages
         if: env.CODE == 'true' && runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential pkg-config libssl-dev libdbus-1-dev \
-            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev \
-            libfontconfig1-dev libxkbcommon-dev
+            libfontconfig1-dev libfontconfig-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            libwayland-dev libvulkan-dev libx11-xcb-dev libxcb1-dev libfreetype-dev \
+            libgtk-3-dev
 
       # rustup reads the pinned toolchain and components from rust-toolchain.toml.
       - name: Rust toolchain
@@ -92,21 +94,6 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         if: env.CODE == 'true'
-
-      - uses: actions/setup-node@v7
-        if: env.CODE == 'true'
-        with:
-          node-version: 26
-          cache: npm
-          cache-dependency-path: apps/tauri/package-lock.json
-
-      # The Tauri host embeds the built frontend, so it must exist before Clippy compiles it.
-      - name: Build frontend
-        if: env.CODE == 'true'
-        working-directory: apps/tauri
-        run: |
-          npm ci
-          npm run build
 
       - name: Fetch PDFium
         if: env.CODE == 'true' && runner.os != 'Windows'
@@ -131,33 +118,9 @@ jobs:
           # PDFium was fetched above, so a PDF test must not skip itself.
           NUPRINT_REQUIRE_PDFIUM: "1"
 
-      # ts-rs regenerates the bindings during the tests; they must match what is committed.
-      - name: Generated bindings are committed
-        if: env.CODE == 'true' && runner.os == 'Linux'
-        run: git diff --exit-code -- apps/tauri/src/bindings
-
       - name: Whitespace
         if: env.CODE == 'true' && runner.os == 'Linux'
         run: git diff --check "$(git hash-object -t tree /dev/null)" HEAD
-
-  frontend:
-    name: Frontend
-    needs: [approval, changes]
-    if: ${{ !cancelled() && (needs.approval.result == 'success' || needs.approval.result == 'skipped') && needs.changes.outputs.code == 'true' }}
-    runs-on: ubuntu-26.04
-    defaults:
-      run:
-        working-directory: apps/tauri
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26
-          cache: npm
-          cache-dependency-path: apps/tauri/package-lock.json
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm test
 
   python-reference:
     name: Python reference

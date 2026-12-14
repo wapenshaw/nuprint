@@ -6,8 +6,8 @@ use crate::api::UpdateInfo;
 
 const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
 
-/// The public half of the key the release workflow signs updates with (minisign, base64). The
-/// Tauri app holds the same key in tauri.conf.json, where its updater reads it.
+/// The public half of the key the release workflow signs updates with (minisign, base64).
+/// The desktop app's updater reads this key from its build configuration.
 pub const PUBLIC_KEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEI0OUJGMTQ0MzJGMEZGRDgKUldUWS8vQXlSUEdidEp2b2tFN01wWWRFNGpQS1RZK2R5TVVvb1JqL3VCWURKc213SGF0RmtzeG8K";
 
 /// The address of `file` in the newest published release, for an updater's manifest.
@@ -122,7 +122,7 @@ mod tests {
 * **core:** back up the store from sqlite before upgrading it ([3dc8726](https://github.com/wapenshaw/nuprint/commit/3dc8726))\n\
 * recover the log writer and ble device locks after a panic ([273bbe1](https://github.com/wapenshaw/nuprint/commit/273bbe1))\n\n\n\
 ### Performance\n\n\
-* **slint:** append log lines instead of rebuilding the `log` ([75ca51c](https://github.com/wapenshaw/nuprint/commit/75ca51c))\n";
+* **gpui:** append log lines instead of rebuilding the `log` ([75ca51c](https://github.com/wapenshaw/nuprint/commit/75ca51c))\n";
 
     #[test]
     fn release_please_notes_become_plain_sections() {

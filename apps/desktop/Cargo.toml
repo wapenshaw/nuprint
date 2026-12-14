@@ -1,0 +1,97 @@
+[package]
+name = "nuprint-desktop"
+description = "NuPrint desktop app: a GPUI window over the shared Rust application service."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+nuprint-core.workspace = true
+nuprint-protocol.workspace = true
+nuprint-render.workspace = true
+nuprint-transport.workspace = true
+
+base64 = "0.23"
+cargo-packager-updater = "0.2.3"
+futures.workspace = true
+# GPUI, the gpui-component styled components and their default icons, in one pinned set.
+gpui-kit = "0.13.0"
+image.workspace = true
+# Checks the version an update was signed for, which cargo-packager-updater does not.
+minisign-verify = "0.3.0"
+# GTK dialogs on Linux: rfd refuses to build with both GTK and its default XDG portal backend,
+# which a workspace-wide build would otherwise ask for.
+rfd = { version = "0.18", default-features = false, features = ["gtk3"] }
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+uuid.workspace = true
+webbrowser = "1.2"
+
+[target.'cfg(windows)'.dependencies]
+# To tell a Microsoft Store (MSIX) install, which the Store updates and which keeps its own data.
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_Packaging_Appx"] }
+
+[build-dependencies]
+# The executable's icon, which GPUI loads as the window and taskbar icon on Windows.
+embed-resource = "3.0"
+
+# Installers built with cargo-packager (`cargo packager -p nuprint-desktop --release`). Paths are
+# relative to this folder. The release workflow stages the target's PDFium library and licence in
+# target/desktop-pdfium first; see docs/building.md.
+[package.metadata.packager]
+product-name = "NuPrint"
+identifier = "com.nuprint.desktop"
+description = "Print to small Bluetooth thermal printers"
+category = "Utility"
+icons = ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"]
+resources = [{ src = "../../target/desktop-pdfium", target = "pdfium" }]
+
+[package.metadata.packager.macos]
+minimum-system-version = "14.0"
+# The Bluetooth permission prompt's wording.
+info-plist-path = "macos/Info.plist"
+
+[package.metadata.packager.deb]
+depends = [
+    "bluez",
+    "libdbus-1-3",
+    "libfontconfig1",
+    "libfreetype6",
+    "libgtk-3-0",
+    "libvulkan1",
+    "libwayland-client0",
+    "libx11-xcb1",
+    "libxkbcommon0",
+    "libxkbcommon-x11-0",
+]
+# AppStream metadata, so software centers show the app's name and icon.
+files = { "linux/com.nuprint.desktop.metainfo.xml" = "/usr/share/metainfo/com.nuprint.desktop.metainfo.xml" }
+
+[package.metadata.packager.appimage]
+files = { "linux/com.nuprint.desktop.metainfo.xml" = "/usr/share/metainfo/com.nuprint.desktop.metainfo.xml" }
+
+# The .rpm, built with cargo-generate-rpm (`cargo generate-rpm -p apps/desktop`) after a release
+# build, since cargo-packager makes none. The same layout as the .deb; shared libraries are found
+# by the automatic dependency scan.
+[package.metadata.generate-rpm]
+name = "nuprint"
+summary = "Print to small Bluetooth thermal printers"
+assets = [
+    { source = "target/release/nuprint-desktop", dest = "/usr/bin/nuprint-desktop", mode = "755" },
+    { source = "target/desktop-pdfium/libpdfium.so", dest = "/usr/lib/nuprint-desktop/pdfium/libpdfium.so", mode = "755" },
+    { source = "target/desktop-pdfium/LICENSE", dest = "/usr/lib/nuprint-desktop/pdfium/LICENSE", mode = "644" },
+    { source = "linux/nuprint-desktop.desktop", dest = "/usr/share/applications/nuprint-desktop.desktop", mode = "644" },
+    { source = "icons/128x128.png", dest = "/usr/share/icons/hicolor/128x128/apps/nuprint-desktop.png", mode = "644" },
+    { source = "icons/128x128@2x.png", dest = "/usr/share/icons/hicolor/256x256/apps/nuprint-desktop.png", mode = "644" },
+    { source = "linux/com.nuprint.desktop.metainfo.xml", dest = "/usr/share/metainfo/com.nuprint.desktop.metainfo.xml", mode = "644" },
+]
+
+[package.metadata.generate-rpm.requires]
+bluez = "*"

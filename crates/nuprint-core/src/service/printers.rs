@@ -292,7 +292,7 @@ impl AppService {
             profile_name: resolved.map_or_else(|| row.profile_id.clone(), |p| p.profile.display_name.clone()),
             support: resolved.map_or(SupportLevel::Candidate, |p| p.profile.support_on(os).0),
             firmware: row.firmware.clone(),
-            last_seen_ms: row.last_seen_ms.map(|v| v as f64),
+            last_seen_ms: row.last_seen_ms,
             settings: PrinterSettings { density: row.density, feed_mm: row.feed_mm },
             profile_available: resolved.is_some(),
             customized: row.base_profile_id.is_some(),
@@ -648,7 +648,7 @@ impl AppService {
             max_write_len,
             services,
             notifications,
-            checked_ms: now_ms() as f64,
+            checked_ms: now_ms(),
         };
         self.log(LogLevel::Info, format!("Connection verified · {}", check.status_text));
         *relock(&self.inner.last_check) = Some(check.clone());

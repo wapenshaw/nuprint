@@ -26,7 +26,6 @@ pub enum ProtocolError {
 /// Named heat/density presets. Profiles decide which are offered; there is no free heat value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum Density {
     Light,
     Normal,
@@ -75,7 +74,6 @@ pub struct PrintRequest<'a> {
 /// What evidence a model provides that a job finished (docs/technical-spec.md §4).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum CompletionPolicy {
     /// A fresh status reply after draining reports idle/ready.
     StatusConfirmedReady,
@@ -113,7 +111,6 @@ impl ExchangePlan {
 /// Status fields. Unknown bits are retained in `raw` rather than guessed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum StatusFlag {
     PaperOut,
     CoverOpen,
@@ -204,7 +201,6 @@ pub struct DiagnosticQuery {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct FeedCapability {
     pub min_mm: u16,
     pub max_mm: u16,

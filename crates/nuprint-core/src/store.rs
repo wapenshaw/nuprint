@@ -11,6 +11,7 @@
 //! decoded, is [`ErrorCode::Internal`]. The `# Errors` sections of the functions name only what
 //! they add to that.
 
+use std::borrow::Borrow;
 use std::collections::HashMap;
 use std::fs;
 use std::io::Write;
@@ -631,16 +632,32 @@ impl Store {
     /// An I/O error writing the page files, or a database error such as a job ID or idempotency key
     /// that is already stored; see the [module docs](crate::store). Nothing is left behind.
     pub fn insert_job(&mut self, job: &JobRow, pages: &[(u32, MonoBitmap)], encoded_bytes: &[i64]) -> AppResult<()> {
+        self.insert_job_shared(job, pages, encoded_bytes)
+    }
+
+    pub(crate) fn insert_job_shared<B: Borrow<MonoBitmap>>(
+        &mut self,
+        job: &JobRow,
+        pages: &[(u32, B)],
+        encoded_bytes: &[i64],
+    ) -> AppResult<()> {
         let dir = self.job_dir(&job.id);
         self.write_job(&dir, job, pages, encoded_bytes).inspect_err(|_| {
             let _ = fs::remove_dir_all(&dir);
         })
     }
 
-    fn write_job(&mut self, dir: &Path, job: &JobRow, pages: &[(u32, MonoBitmap)], encoded: &[i64]) -> AppResult<()> {
+    fn write_job<B: Borrow<MonoBitmap>>(
+        &mut self,
+        dir: &Path,
+        job: &JobRow,
+        pages: &[(u32, B)],
+        encoded: &[i64],
+    ) -> AppResult<()> {
         fs::create_dir_all(dir)?;
         let mut rows = Vec::with_capacity(pages.len());
         for (idx, ((source_page, bitmap), encoded)) in pages.iter().zip(encoded).enumerate() {
+            let bitmap = bitmap.borrow();
             let name = format!("page-{idx}.bin");
             write_atomic(&dir.join(&name), bitmap.data())?;
             rows.push(PageRow {

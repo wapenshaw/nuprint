@@ -428,8 +428,8 @@ static GENERATION: AtomicU64 = AtomicU64::new(1);
 /// Log lines the file lost, summed from the writer's notices in the event stream.
 static LOG_LINES_LOST: AtomicU64 = AtomicU64::new(0);
 
-fn next_generation() -> f64 {
-    GENERATION.fetch_add(1, Ordering::Relaxed) as f64
+fn next_generation() -> u64 {
+    GENERATION.fetch_add(1, Ordering::Relaxed)
 }
 
 fn preview_request(source: SourceSpec) -> PreviewRequest {
@@ -580,8 +580,7 @@ async fn burst(env: &Env, n: usize, spacing: Duration, make: &(dyn Fn(usize) -> 
     let mut tasks = Vec::new();
     for i in 0..n {
         let service = env.service.clone();
-        let request =
-            PreviewRequest { generation: (base + i as u64) as f64, profile_id: PROFILE.into(), source: make(i) };
+        let request = PreviewRequest { generation: base + i as u64, profile_id: PROFILE.into(), source: make(i) };
         tasks.push(tokio::spawn(async move {
             let t = Instant::now();
             let r = service.render_preview(request).await;

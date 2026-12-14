@@ -72,7 +72,12 @@ const slug = (text) =>
 const atTag = (tag, path) =>
   process.env.NUPRINT_GUIDE === "local"
     ? readFileSync(repo(path))
-    : execFileSync("git", ["show", `${tag}:${path}`], { cwd: repo(""), maxBuffer: 64 << 20 });
+    : execFileSync("git", ["show", `${tag}:${path}`], {
+        cwd: repo(""),
+        maxBuffer: 64 << 20,
+        // A miss is reported by the thrown error, which atTagFirst expects.
+        stdio: ["ignore", "pipe", "pipe"],
+      });
 
 /** A PNG's size from its header, so the page doesn't jump as screenshots load. */
 function pngSize(png) {
@@ -225,16 +230,27 @@ for (const entry of await readdir(dist)) {
 }
 
 // The app's icon and screenshots come from the release tag, like the guide, so a merge
-// that changes them waits for the release that ships it.
+// that changes them waits for the release that ships it. Releases from before the app
+// moved to GPUI have the icons under apps/tauri instead of apps/desktop.
+const atTagFirst = (tag, paths) => {
+  for (const path of paths.slice(0, -1)) {
+    try {
+      return atTag(tag, path);
+    } catch {
+      // Not in this release; try the older place.
+    }
+  }
+  return atTag(tag, paths.at(-1));
+};
 const appFiles = new Map(
   Object.entries({
-    "icon.svg": "apps/tauri/src/assets/app-icons/cube.svg",
-    "apple-touch-icon.png": "apps/tauri/src-tauri/icons/128x128@2x.png",
+    "icon.svg": ["apps/desktop/icons/choices/cube.svg", "apps/tauri/src/assets/app-icons/cube.svg"],
+    "apple-touch-icon.png": ["apps/desktop/icons/128x128@2x.png", "apps/tauri/src-tauri/icons/128x128@2x.png"],
     "images/app-text.png": "docs/images/app-text.png",
     "images/app-picture-dark.png": "docs/images/app-picture-dark.png",
     "images/settings-printers.png": "docs/images/settings-printers.png",
     "images/settings-appearance-dark.png": "docs/images/settings-appearance-dark.png",
-  }).map(([to, from]) => [to, atTag(tag, from)]),
+  }).map(([to, from]) => [to, atTagFirst(tag, [from].flat())]),
 );
 
 for (const page of ["index", "guide", "printers", "windows", "macos", "linux", "changelog", "privacy", "404"]) {

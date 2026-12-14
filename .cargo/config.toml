@@ -1,3 +1,0 @@
-[env]
-# ts-rs writes generated TypeScript declarations for the desktop frontend here.
-TS_RS_EXPORT_DIR = { value = "apps/tauri/src/bindings", relative = true }

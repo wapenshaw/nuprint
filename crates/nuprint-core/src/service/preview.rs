@@ -24,16 +24,14 @@ pub(super) struct Snapshot {
     pub(super) profile_revision: u32,
     pub(super) source_kind: &'static str,
     pub(super) settings_json: String,
-    /// (1-based source page, canonical bitmap)
-    pub(super) pages: Vec<(u32, MonoBitmap)>,
-    png: Arc<Vec<u8>>,
+    pub(super) source_page: u32,
+    pub(super) bitmap: Arc<MonoBitmap>,
 }
 
 /// A finished preview render: the bitmap and everything derived from it.
 struct PreparedPreview {
     source_page: u32,
     bitmap: MonoBitmap,
-    png: Arc<Vec<u8>>,
     sha256: String,
     black_ratio: f32,
     warnings: Vec<String>,
@@ -168,7 +166,7 @@ impl AppService {
             (SourceKind::Image, None)
         };
         let info =
-            SourceInfo { source_id: Uuid::new_v4().to_string(), kind, name, bytes: bytes.len() as f64, page_count };
+            SourceInfo { source_id: Uuid::new_v4().to_string(), kind, name, bytes: bytes.len() as u64, page_count };
         self.inner.sources.insert(info.source_id.clone(), Source { format, bytes });
         Ok(info)
     }
@@ -232,7 +230,7 @@ impl AppService {
                 })
             }
         };
-        // Render, encode and measure in one bounded operation that owns the render slot.
+        // Render and measure in one bounded operation that owns the render slot.
         let prepared = self
             .inner
             .renders
@@ -242,11 +240,9 @@ impl AppService {
                     return Ok(None);
                 }
                 let RenderOutput { bitmap, warnings } = output;
-                let png = Arc::new(nuprint_render::encode_png(&bitmap));
                 let total = f64::from(bitmap.width()) * f64::from(bitmap.height());
                 Ok(Some(PreparedPreview {
                     source_page,
-                    png,
                     sha256: bitmap.sha256_hex(),
                     black_ratio: (bitmap.black_pixels() as f64 / total) as f32,
                     warnings: warnings.iter().map(warning_text).collect(),
@@ -266,15 +262,14 @@ impl AppService {
             sha256: prepared.sha256,
             black_ratio: prepared.black_ratio,
             warnings: prepared.warnings,
-            preview_path: format!("{snapshot_id}.png"),
         };
         let snapshot = Snapshot {
             profile_id: resolved.profile.id.clone(),
             profile_revision: resolved.profile.revision,
             source_kind,
             settings_json,
-            pages: vec![(prepared.source_page, prepared.bitmap)],
-            png: prepared.png,
+            source_page: prepared.source_page,
+            bitmap: Arc::new(prepared.bitmap),
         };
         // Checked and published under one lock so a newer request is never overtaken.
         self.inner.renders.publish(&ticket, || self.inner.snapshots.insert(snapshot_id, snapshot))?;
@@ -297,9 +292,9 @@ impl AppService {
         self.snapshot(snapshot_id).map(drop)
     }
 
-    /// PNG of the canonical bitmap: exactly what would be transmitted.
-    pub fn preview_png(&self, snapshot_id: &str) -> Option<Arc<Vec<u8>>> {
-        self.snapshot(snapshot_id).ok().map(|s| s.png.clone())
+    /// The canonical bitmap that would be transmitted for this preview.
+    pub fn preview_bitmap(&self, snapshot_id: &str) -> Option<Arc<MonoBitmap>> {
+        self.snapshot(snapshot_id).ok().map(|snapshot| Arc::clone(&snapshot.bitmap))
     }
 
     /// A job's first page as a PNG, for the queue: the saved page while the job keeps its print
@@ -325,9 +320,13 @@ impl AppService {
     /// [`ErrorCode::StalePreview`] as for [`Self::check_preview`], or an I/O error writing `path`
     /// ([`ErrorCode::StorageFull`] on a full disk, otherwise [`ErrorCode::Internal`]).
     pub async fn save_preview_png(&self, snapshot_id: &str, path: &Path) -> AppResult<()> {
-        let png = self.snapshot(snapshot_id)?.png.clone();
+        let bitmap = Arc::clone(&self.snapshot(snapshot_id)?.bitmap);
         let path = path.to_path_buf();
-        blocking_io(move || Ok(fs::write(path, png.as_slice())?)).await
+        blocking_io(move || {
+            let png = nuprint_render::encode_png(&bitmap);
+            Ok(fs::write(path, png)?)
+        })
+        .await
     }
 }
 
