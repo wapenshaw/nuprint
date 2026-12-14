@@ -1,7 +1,7 @@
 name: Site
 
 # Builds nuprint.app (site/) and deploys it to Cloudflare as a static-assets Worker.
-# It runs when site/ changes on master, and release.yml calls it once a release is
+# It runs when site/ changes on master or by hand, and release.yml calls it once a release is
 # published, so the download links, the changelog, the user guide and the app's icon
 # and screenshot move to the new version only after its installers are up. The pages
 # name the latest published release; a draft never counts.
@@ -11,6 +11,7 @@ on:
     paths:
       - "site/**"
       - ".github/workflows/site.yml"
+  workflow_dispatch:
   workflow_call:
     secrets:
       CLOUDFLARE_API_TOKEN:
