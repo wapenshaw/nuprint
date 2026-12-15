@@ -28,13 +28,27 @@ A Microsoft Store (MSIX) copy stores data in `%LOCALAPPDATA%\Packages\<family>\L
 
 NuPrint has a single window with four pages, Print, Queue, Printers and Settings, in the style of Windows 11 apps. NuPrint draws its own title row: the logo and name, the printer button in the middle and, on Windows, the minimize, maximize and close buttons, which keep Windows' snap layouts. On macOS the system's window buttons sit at the row's start; on Linux the window manager draws the window frame. On Windows 11 22H2 and later the window shows the system's Mica backdrop; elsewhere it has a solid background. The window reopens where it was last closed, at the same size, provided that place is still on a screen.
 
+The command search (Ctrl+K or Ctrl+Shift+P; ⌘K or ⌘⇧P on a Mac) lists actions, pages, source modes, darkness levels, saved printers and appearance choices; the current choice carries a check, and items with a shortcut show it.
+
+The first-run guide opens once per data folder, after printers load, when none is saved. Finishing or skipping it records that in the preferences, so it does not open by itself again. Its last step switches the Print page to the test pattern; printing it is left to the Print button.
+
+The Print page lays itself out from its own width. Wide, the settings panel and the preview sit side by side, and the divider between them resizes the panel from 260 to 520 px (at 100% scaling); the width lasts until the app closes. Below about 680 px, the preview fills the page and **What to print** slides the settings in over it; Esc or a click beside it closes them.
+
 **Check connection** is in the printer menu and beside each saved printer; it reads the printer's status without moving any paper. The printer light appears in the printer button, the printer menu and the printer list. Dropping files on the window opens the first image (PNG, JPEG, BMP, GIF, WebP or TIFF) or PDF among them on the Print page.
 
-The preview is the exact bitmap that will print, repeated for each copy and followed by the extra feed as blank paper. **Save as PNG** writes that exact bitmap to a file.
+The preview is the exact bitmap that will print, repeated for each copy and followed by the extra feed as blank paper. **Save as PNG** writes that exact bitmap to a file. Zoom runs from 25% to 600% of a dot per pixel at actual size and springs to its new value unless animations are off; it resets when the app closes. While the job you just sent is connecting or sending, the paper in the preview is drawn as feeding out of the printer slot in step with the data sent. It shows transfer progress, not paper movement.
+
+While a scan runs, NuPrint samples each found printer's last reported signal strength every 400 ms and draws the last 40 samples. The scanner reports a signal only when it changes by 5 dBm or more, so the chart moves in steps.
+
+**Inspect** connects, reads the device's services and characteristics, and disconnects; it writes nothing. The tree names standard Bluetooth items and the SC03h's own (AE30, AE01, AE02, AE04, and the advertised AF30), and calls others Unknown. **Copy as text** copies the same list as plain text.
 
 ## The queue
 
 The status bar shows the latest job's state and its data transfer. The outcome stays there until the next message replaces it or you press **Dismiss**. In the **Queue** panel each job shows its receipt.
+
+When the job you sent last reaches an outcome, a notification repeats it: success when it completed, an error when it failed, information when it was cancelled, and a warning for any other outcome, such as uncertain or an unconfirmed transfer. A failed job whose print data was kept offers **Print again**; other outcomes link to the queue. A **Queue stopped** fault raises an error notification too.
+
+**Settings → Statistics** is computed from the jobs in the queue history, so removed or expired jobs leave it. **Paper used** adds up NuPrint's estimate (raster length × copies + extra feed) for jobs the printer accepted; days are UTC days.
 
 Waiting, failed and uncertain jobs keep their print data, so you can print them again. When a job completes, NuPrint deletes its print data but keeps its details and a preview of its first page for 30 days, or until you remove the job or clear the history. That preview can show what you printed, so remove the job if that matters to you. A job without a preview shows blank paper of the length it used.
 
@@ -61,6 +75,8 @@ A Microsoft Store copy is updated by the Store. Its Updates page says so, and it
 The updater and in-place upgrade behavior have not yet been verified for the current desktop app. To update an earlier installation until that path is verified, use the new release's installer.
 
 ## Diagnostics and the log
+
+The on-screen activity log keeps the latest 500 lines, newest last, in a table that builds only the rows in view. A message too long for its column shows whole in a tooltip.
 
 Unless you choose to include them, a diagnostics export redacts device names, addresses, job titles, the names you gave edited printer settings, and backend error details, including those in the log. Documents are never uploaded anywhere.
 
