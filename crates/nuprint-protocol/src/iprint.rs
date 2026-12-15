@@ -108,15 +108,8 @@ const CRC8_TABLE: [u8; 256] = {
 ///
 /// [`ProtocolError::PayloadTooLarge`] when the payload does not fit the uint16 length field.
 pub fn frame_with_direction(opcode: u8, direction: u8, payload: &[u8]) -> Result<Vec<u8>, ProtocolError> {
-    let len = u16::try_from(payload.len()).map_err(|_| ProtocolError::PayloadTooLarge(payload.len()))?;
-    let mut out = Vec::with_capacity(payload.len() + FRAME_OVERHEAD);
-    out.extend_from_slice(&MAGIC);
-    out.push(opcode);
-    out.push(direction);
-    out.extend_from_slice(&len.to_le_bytes());
-    out.extend_from_slice(payload);
-    out.push(crc8(payload));
-    out.push(0xFF);
+    let mut out = Vec::new();
+    push_frame(&mut out, opcode, direction, payload.iter().copied())?;
     Ok(out)
 }
 
@@ -139,19 +132,24 @@ pub fn command(opcode: u8, payload: &[u8]) -> Vec<u8> {
     frame_with_direction(opcode, DIRECTION_COMMAND, payload).expect("command payload fits uint16")
 }
 
-/// Append a command frame to `out`, with `map` applied to each payload byte on the way in.
-/// Panics only for payloads over 65535 bytes, like [`command`].
-fn push_command(out: &mut Vec<u8>, opcode: u8, payload: &[u8], map: impl Fn(u8) -> u8) {
-    let len = u16::try_from(payload.len()).expect("command payload fits uint16");
+/// Append the wire bytes directly, including when raster rows need bit reversal.
+fn push_frame(
+    out: &mut Vec<u8>,
+    opcode: u8,
+    direction: u8,
+    payload: impl ExactSizeIterator<Item = u8>,
+) -> Result<(), ProtocolError> {
+    let len = u16::try_from(payload.len()).map_err(|_| ProtocolError::PayloadTooLarge(payload.len()))?;
+    out.reserve(payload.len() + FRAME_OVERHEAD);
     out.extend_from_slice(&MAGIC);
     out.push(opcode);
-    out.push(DIRECTION_COMMAND);
+    out.push(direction);
     out.extend_from_slice(&len.to_le_bytes());
     let start = out.len();
-    out.extend(payload.iter().map(|&b| map(b)));
-    let crc = crc8(&out[start..]);
-    out.push(crc);
+    out.extend(payload);
+    out.push(crc8(&out[start..]));
     out.push(0xFF);
+    Ok(())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -187,36 +185,37 @@ impl FrameDecoder {
     pub fn feed(&mut self, data: &[u8]) -> Vec<Frame> {
         self.buffer.extend_from_slice(data);
         let mut frames = Vec::new();
+        // Walk a slice so concatenated frames and corrupt prefixes move the buffer only once.
+        let mut rest = self.buffer.as_slice();
         loop {
-            let Some(start) = self.buffer.array_windows().position(|w| *w == MAGIC) else {
-                // Keep a trailing 0x51 that may begin the next frame.
-                let keep = self.buffer.last() == Some(&MAGIC[0]);
-                self.buffer.clear();
-                if keep {
-                    self.buffer.push(MAGIC[0]);
-                }
+            let Some(start) = rest.array_windows().position(|w| *w == MAGIC) else {
+                // A trailing 0x51 may begin the next frame.
+                let keep = usize::from(rest.last() == Some(&MAGIC[0]));
+                rest = &rest[rest.len() - keep..];
                 break;
             };
-            self.buffer.drain(..start);
-            if self.buffer.len() < 6 {
+            rest = &rest[start..];
+            if rest.len() < 6 {
                 break;
             }
-            let size = usize::from(u16::from_le_bytes([self.buffer[4], self.buffer[5]]));
+            let size = usize::from(u16::from_le_bytes([rest[4], rest[5]]));
             if size > MAX_NOTIFICATION_PAYLOAD {
-                self.buffer.remove(0);
+                rest = &rest[1..];
                 continue;
             }
-            if self.buffer.len() < size + 8 {
+            let frame_len = size + FRAME_OVERHEAD;
+            if rest.len() < frame_len {
                 break;
             }
-            let payload = &self.buffer[6..6 + size];
-            if self.buffer[7 + size] != 0xFF || crc8(payload) != self.buffer[6 + size] {
-                self.buffer.remove(0);
+            let payload = &rest[6..6 + size];
+            if rest[frame_len - 1] != 0xFF || crc8(payload) != rest[frame_len - 2] {
+                rest = &rest[1..];
                 continue;
             }
-            frames.push(Frame { opcode: self.buffer[2], direction: self.buffer[3], payload: payload.to_vec() });
-            self.buffer.drain(..size + 8);
+            frames.push(Frame { opcode: rest[2], direction: rest[3], payload: payload.to_vec() });
+            rest = &rest[frame_len..];
         }
+        self.buffer.drain(..self.buffer.len() - rest.len());
         frames
     }
 }
@@ -502,21 +501,20 @@ impl Iprint5178Driver {
         let feeds = usize::from(steps.div_ceil(self.params.feed_command_max_steps));
         let row_frame = bitmap.stride() + FRAME_OVERHEAD;
         let mut out = Vec::with_capacity(bitmap.height() as usize * row_frame + (6 + feeds) * (FRAME_OVERHEAD + 2));
-        let same = |b: u8| b;
-        push_command(&mut out, opcode::QUALITY, &[self.params.quality], same);
-        push_command(&mut out, opcode::ENERGY, &energy.to_le_bytes(), same);
-        push_command(&mut out, opcode::MODE, &[self.params.image_mode], same);
-        push_command(&mut out, opcode::SPEED, &[self.params.print_speed], same);
+        push_frame(&mut out, opcode::QUALITY, DIRECTION_COMMAND, [self.params.quality].into_iter())?;
+        push_frame(&mut out, opcode::ENERGY, DIRECTION_COMMAND, energy.to_le_bytes().into_iter())?;
+        push_frame(&mut out, opcode::MODE, DIRECTION_COMMAND, [self.params.image_mode].into_iter())?;
+        push_frame(&mut out, opcode::SPEED, DIRECTION_COMMAND, [self.params.print_speed].into_iter())?;
         for row in bitmap.rows() {
             // The wire packs the leftmost dot in the lowest bit.
-            push_command(&mut out, opcode::RASTER_ROW, row, u8::reverse_bits);
+            push_frame(&mut out, opcode::RASTER_ROW, DIRECTION_COMMAND, row.iter().copied().map(u8::reverse_bits))?;
         }
         if steps > 0 {
-            push_command(&mut out, opcode::SPEED, &[self.params.feed_speed], same);
+            push_frame(&mut out, opcode::SPEED, DIRECTION_COMMAND, [self.params.feed_speed].into_iter())?;
             let mut remaining = steps;
             while remaining > 0 {
                 let amount = remaining.min(self.params.feed_command_max_steps);
-                push_command(&mut out, opcode::FEED, &amount.to_le_bytes(), same);
+                push_frame(&mut out, opcode::FEED, DIRECTION_COMMAND, amount.to_le_bytes().into_iter())?;
                 remaining -= amount;
             }
         }
@@ -597,6 +595,23 @@ mod tests {
 
     fn response(op: u8, payload: &[u8]) -> Vec<u8> {
         frame_with_direction(op, DIRECTION_RESPONSE, payload).unwrap()
+    }
+
+    #[test]
+    fn decoding_is_independent_of_notification_boundaries() {
+        let status = response(opcode::STATUS, &[0]);
+        let flow = response(opcode::FLOW, &[1]);
+        let mut corrupt = status.clone();
+        corrupt[6] ^= 1;
+        let noise = [0, 0x51, 0x78, 0, 0, 0xff, 0xff];
+        let stream = [noise.as_slice(), &corrupt, &status, &flow].concat();
+        for split in 0..=stream.len() {
+            let mut decoder = FrameDecoder::new();
+            let mut frames = decoder.feed(&stream[..split]);
+            frames.extend(decoder.feed(&stream[split..]));
+            assert_eq!(frames.len(), 2, "split at {split}");
+            assert_eq!((frames[0].opcode, frames[1].opcode), (opcode::STATUS, opcode::FLOW));
+        }
     }
 
     #[test]

@@ -128,11 +128,10 @@ impl MonoBitmap {
     /// The dimension errors of [`Self::new`].
     pub fn from_fn(width: u32, height: u32, mut black: impl FnMut(u32, u32) -> bool) -> Result<Self, BitmapError> {
         let mut bitmap = Self::new(width, height)?;
-        for y in 0..height {
+        let stride = bitmap.stride();
+        for (y, row) in bitmap.data.chunks_exact_mut(stride).enumerate() {
             for x in 0..width {
-                if black(x, y) {
-                    bitmap.set(x, y, true);
-                }
+                row[x as usize / 8] |= u8::from(black(x, y as u32)) << (7 - x % 8);
             }
         }
         Ok(bitmap)
