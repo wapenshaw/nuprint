@@ -34,18 +34,20 @@ sudo systemctl restart bluetooth
 
 ## Using the desktop app
 
-NuPrint has four pages: **Print**, **Queue**, **Printers** and **Settings**. Switch with the tabs under the title, Ctrl+1 to Ctrl+4 (⌘1 to ⌘4 on a Mac) or Ctrl+Tab. The printer button in the middle of the title row picks the printer to print to.
+NuPrint has four pages: **Print**, **Queue**, **Printers** and **Settings**. Switch with the tabs under the title, Ctrl+1 to Ctrl+4 (⌘1 to ⌘4 on a Mac) or Ctrl+Tab. The printer button in the middle of the title row picks the printer to print to. **Search commands** beside the tabs, or Ctrl+K (⌘K), finds any page, action, printer or setting as you type.
+
+The first time you open NuPrint without a saved printer, a short guide walks you through turning the printer on, finding and saving it, checking the connection and previewing a test strip. It never prints; **Skip** closes it, and **Set up a printer step by step** in the command search opens it again.
 
 1. Turn on the printer, load thermal paper and close any printer app on your phone.
 2. On **Printers**, press **Find printers**, then **Save…** on your `SC03h-…`. **Check connection** tests it without using paper. The printer's light shows green for ready, amber for a problem such as no paper, and red for no connection. If you save several printers, pick the one to print to from the printer button.
-3. On **Print**, write a note, or open a picture or one page of a PDF. You can also drop an image or PDF anywhere on the window. The preview shows exactly what will print, with a millimetre ruler beside it; **Actual size** and **Fit width** above it zoom it, and **Save as PNG** saves the print as an image.
+3. On **Print**, write a note, or open a picture or one page of a PDF. You can also drop an image or PDF anywhere on the window. The preview shows exactly what will print, with a millimetre ruler beside it; **Actual size** and **Fit width** above it zoom it, and **Save as PNG** saves the print as an image. Pinch, Ctrl+scroll (⌘+scroll) or the zoom buttons in its corner zoom further, dragging moves the paper, and a double-click fits it to the width. Drag the divider between the settings and the preview to resize them; in a narrow window, **What to print** opens the settings over the preview.
 4. Under the preview, set darkness, copies and extra feed (0 to 12 mm), then press **Print**. The bar shows how much paper the job will use.
 
 ![The Printers page with a saved SC03h and the Find printers button](images/settings-printers.png)
 
 ### The queue
 
-After you press **Print**, the status bar at the bottom shows how the job is going, with **Cancel** while it can still be cancelled. The **Queue** page lists every job, newest first, and you can print a waiting, failed or uncertain job again there. **Hold queue** stops waiting jobs from starting until you resume it. Finished jobs stay in the history for 30 days; remove one there, or press **Clear history**, if you don't want its preview kept.
+After you press **Print**, the paper in the preview feeds out of the printer as the job is sent, and the status bar at the bottom shows how the job is going, with **Cancel** while it can still be cancelled. When the job finishes, a notification says how it went, with **Print again** if it failed. The **Queue** page lists every job, newest first, and you can print a waiting, failed or uncertain job again there. **Hold queue** stops waiting jobs from starting until you resume it. Finished jobs stay in the history for 30 days; remove one there, or press **Clear history**, if you don't want its preview kept.
 
 A job is **uncertain** when NuPrint can't tell whether it printed, for example if the app closed halfway through. NuPrint never resends it on its own: check the paper and print it again if you need to. If the queue shows **Queue stopped**, choose **Restart NuPrint**; your waiting jobs come back on hold until you resume them.
 
@@ -65,7 +67,11 @@ A job is **uncertain** when NuPrint can't tell whether it printed, for example i
 
 ### Diagnostics
 
-**Settings → Diagnostics** exports a report to attach to a bug or printer report. Device names, addresses and job titles are hidden unless you choose to include them, and your documents are never uploaded.
+**Settings → Statistics** charts the paper used per day over the last two weeks and your jobs by outcome, from the jobs in the queue.
+
+While NuPrint finds printers, each one shows a small chart of its signal strength. **Inspect** lists a device's Bluetooth services and characteristics as a tree; hover over one to see what it is for. It does not print.
+
+**Settings → Diagnostics** shows the activity log and exports a report to attach to a bug or printer report. Device names, addresses and job titles are hidden unless you choose to include them, and your documents are never uploaded.
 
 ## Troubleshooting
 
