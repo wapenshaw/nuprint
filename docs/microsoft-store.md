@@ -89,15 +89,18 @@ Complete the IARC questionnaire as a **utility** app. NuPrint has no violence, s
 >
 > HOW IT WORKS
 > 1. Turn on your printer, load thermal paper and close its phone app.
-> 2. In NuPrint, open the printer button, choose Find printers and save yours. Windows doesn't need you to pair it first.
+> 2. Open NuPrint and follow its setup guide, or open the printer button, choose Find printers and save yours. Windows doesn't need you to pair it first.
 > 3. Write or open something, check the preview and press Print.
 >
 > WHY NUPRINT
 > - No phone app, no printer driver and no pairing.
 > - A print queue that keeps jobs safe: cancel one while it is waiting, print a failed one again, and see each job's history for 30 days. If NuPrint can't tell whether a job printed, it says so and never resends it on its own.
+> - A setup guide that finds your printer, saves it and checks it without using paper.
 > - Notes with headings: start a line with # to make it a heading.
-> - Save any print as a PNG image.
-> - Light and dark mode, with a choice of accent colours.
+> - Zoom into the preview, and save any print as a PNG image.
+> - Press Ctrl+K to find any page, action, printer or setting.
+> - See your printer's signal, and charts of the paper you've used.
+> - Light and dark mode, with five accent colours or your system's own.
 > - No account, no ads and no tracking. NuPrint talks to your printer over Bluetooth and nothing else.
 >
 > WHICH PRINTERS WORK
@@ -111,19 +114,22 @@ Complete the IARC questionnaire as a **utility** app. NuPrint has no violence, s
 
 - Exact paper preview with a millimetre ruler
 - Print notes, pictures and single PDF pages
+- Step-by-step printer setup
 - Notes with headings: start a line with #
 - Darkness, copies and extra feed for each print
 - A print queue that never resends a job on its own
 - No phone app, printer driver or pairing needed
-- Save any print as a PNG image
-- Light and dark mode, with a choice of accent colours
+- Zoomable preview, and save any print as a PNG image
+- Command search with Ctrl+K
+- Printer signal strength and paper use charts
+- Light and dark mode, with five accent colours or your system's own
 - No account, ads or tracking
 
 **Search terms** (up to 7, no more than 21 unique words in all): thermal printer app, bluetooth thermal printer, print from pc to thermal printer, pocket printer, mini printer, SC03h, print notes and pdf
 
 **Trailer:** the launch video, https://youtu.be/3epwBCVY-1Y, as MP4 (H.264 High, 1920 × 1080, 30 fps, AAC-LC 48 kHz) with a 1920 × 1080 PNG thumbnail. The Store plays it at the top of the listing only if a 16:9 Super hero art PNG (1920 × 1080, no text or app UI) is also set.
 
-**Screenshots:** at least one desktop screenshot of 1366 × 768 or larger, PNG. Show the note with its preview, a picture, the Printers page and dark mode.
+**Screenshots:** at least one desktop screenshot of 1366 × 768 or larger, PNG. Use the 1600 × 1250 screenshots in [docs/images](images): the note with its preview, a picture, the setup guide, the command search, the Printers page and the appearance settings.
 
 **Store logos:** the 9:16 poster art (1440 × 2160), the 1:1 box art (2160 × 2160) and the app tile icon at 300, 150 and 71 pixels. They are the `store-poster`, `store-box` and `tile-*` cards in `site/art/cards.html`; the tiles must have transparent corners, or the Store shows grey corners; [site/README.md](../site/README.md) explains how to render them.
 
