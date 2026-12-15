@@ -158,7 +158,7 @@ async fn main() -> ExitCode {
         Ok(service) => service,
         Err(e) => return fail(&e.into()),
     };
-    let mut app = Runner { service, events };
+    let mut app = Runner { service, events, profiles: Default::default() };
     let code = match app.run(cli.command).await {
         Ok(code) => code,
         Err(e) => fail(&e),
@@ -181,6 +181,7 @@ fn fail(error: &anyhow::Error) -> ExitCode {
 }
 
 struct Runner {
+    profiles: std::sync::OnceLock<Vec<ProfileSummary>>,
     service: AppService,
     events: mpsc::UnboundedReceiver<AppEvent>,
 }
@@ -243,8 +244,13 @@ impl Runner {
         }
     }
 
+    // The CLI runs one command against an in-memory registry that never changes.
+    fn catalog(&self) -> &[ProfileSummary] {
+        self.profiles.get_or_init(|| self.service.profiles())
+    }
+
     fn profiles(&self) -> Result<ExitCode> {
-        for p in self.service.profiles() {
+        for p in self.catalog() {
             println!("{}  r{}  {}  [{}]", p.id, p.revision, p.display_name, enum_str(&p.support));
             println!(
                 "    {} dots @ {} dots/mm, feed {}-{} mm (default {}), densities {}",
@@ -375,7 +381,7 @@ impl Runner {
             Some(device) => self.service.find_device(device, timeout).await?,
             None => self.service.find_first_supported(timeout).await?,
         };
-        let name = device.name.clone().unwrap_or_else(|| device.discovery_id.clone());
+        let name = device.name.as_deref().unwrap_or(&device.discovery_id);
         let profile_id = match (&target.profile, device.candidates.as_slice()) {
             (Some(id), candidates) => candidates
                 .iter()
@@ -397,15 +403,15 @@ impl Runner {
         })?)
     }
 
-    fn profile(&self, id: &str) -> Result<ProfileSummary> {
-        self.service.profiles().into_iter().find(|p| p.id == id).ok_or_else(|| anyhow!("unknown profile {id}"))
+    fn profile(&self, id: &str) -> Result<&ProfileSummary> {
+        self.catalog().iter().find(|p| p.id == id).ok_or_else(|| anyhow!("unknown profile {id}"))
     }
 
     /// `--profile`, else the best-supported profile on this OS (profiles are listed best first).
-    fn preview_profile(&self, target: &Target) -> Result<ProfileSummary> {
+    fn preview_profile(&self, target: &Target) -> Result<&ProfileSummary> {
         match &target.profile {
             Some(id) => self.profile(id),
-            None => self.service.profiles().into_iter().next().context("no printer profiles are built in"),
+            None => self.catalog().first().context("no printer profiles are built in"),
         }
     }
 
@@ -413,13 +419,13 @@ impl Runner {
     fn precheck(&self, job: &JobArgs) -> Result<()> {
         let known = match &job.target.profile {
             Some(id) => Some(self.profile(id)?),
-            None => match self.service.profiles().as_slice() {
-                [only] => Some(only.clone()),
+            None => match self.catalog() {
+                [only] => Some(only),
                 _ => None,
             },
         };
         if let Some(profile) = known {
-            self.check_options(job, &profile)?;
+            self.check_options(job, profile)?;
         }
         Ok(())
     }
@@ -455,7 +461,7 @@ impl Runner {
 
         let printer = self.connect_target(&job.target).await?;
         let profile = self.profile(&printer.profile_id)?;
-        let density = self.check_options(&job, &profile)?;
+        let density = self.check_options(&job, profile)?;
         let preview = self.render(&profile.id, spec).await?;
         let summary = self.service.enqueue(EnqueueRequest {
             snapshot_id: preview.snapshot_id,
