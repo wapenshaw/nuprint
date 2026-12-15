@@ -632,7 +632,7 @@ impl Store {
     /// An I/O error writing the page files, or a database error such as a job ID or idempotency key
     /// that is already stored; see the [module docs](crate::store). Nothing is left behind.
     pub fn insert_job(&mut self, job: &JobRow, pages: &[(u32, MonoBitmap)], encoded_bytes: &[i64]) -> AppResult<()> {
-        self.insert_job_shared(job, pages, encoded_bytes)
+        self.insert_job_shared(job, pages, encoded_bytes).map(drop)
     }
 
     pub(crate) fn insert_job_shared<B: Borrow<MonoBitmap>>(
@@ -640,7 +640,7 @@ impl Store {
         job: &JobRow,
         pages: &[(u32, B)],
         encoded_bytes: &[i64],
-    ) -> AppResult<()> {
+    ) -> AppResult<Vec<PageRow>> {
         let dir = self.job_dir(&job.id);
         self.write_job(&dir, job, pages, encoded_bytes).inspect_err(|_| {
             let _ = fs::remove_dir_all(&dir);
@@ -653,7 +653,7 @@ impl Store {
         job: &JobRow,
         pages: &[(u32, B)],
         encoded: &[i64],
-    ) -> AppResult<()> {
+    ) -> AppResult<Vec<PageRow>> {
         fs::create_dir_all(dir)?;
         let mut rows = Vec::with_capacity(pages.len());
         for (idx, ((source_page, bitmap), encoded)) in pages.iter().zip(encoded).enumerate() {
@@ -681,7 +681,7 @@ impl Store {
             )?;
         }
         tx.commit()?;
-        Ok(())
+        Ok(rows)
     }
 
     /// The job admitted under an idempotency key, or `None`.

@@ -16,6 +16,8 @@ use crate::store::{JobRow, now_ms};
 use super::logging::private;
 use super::{AppService, MAX_QUEUE_JOBS, MAX_RETAINED_BYTES, relock};
 
+type PlannedPage = (u16, usize, Arc<ExchangePlan>);
+
 impl AppService {
     fn job_summary(&self, job: &JobRow) -> AppResult<JobSummary> {
         let pages = self.store().pages(&job.id)?;
@@ -24,9 +26,13 @@ impl AppService {
 
     pub(super) fn emit_job(&self, job: &JobRow) {
         if let Ok(summary) = self.job_summary(job) {
-            let queue_held = self.inner.held.load(Ordering::Relaxed);
-            self.emit(AppEvent::JobChanged { seq: self.next_seq(), job: summary, queue_held });
+            self.emit_summary(summary);
         }
+    }
+
+    fn emit_summary(&self, job: JobSummary) {
+        let queue_held = self.inner.held.load(Ordering::Relaxed);
+        self.emit(AppEvent::JobChanged { seq: self.next_seq(), job, queue_held });
     }
 
     /// One plan per copy and page in print order, as (copy, page index, plan). The extra
@@ -35,15 +41,20 @@ impl AppService {
         driver: &dyn PrinterDriver,
         job: &JobRow,
         pages: &[(u32, B)],
-    ) -> AppResult<Vec<(u16, usize, ExchangePlan)>> {
-        let mut plans = Vec::with_capacity(usize::from(job.copies) * pages.len());
+    ) -> AppResult<Vec<PlannedPage>> {
+        let mut plans: Vec<PlannedPage> = Vec::with_capacity(usize::from(job.copies) * pages.len());
         for copy in 0..job.copies {
             for (index, (_, bitmap)) in pages.iter().enumerate() {
                 let last = copy + 1 == job.copies && index + 1 == pages.len();
-                let bitmap = bitmap.borrow();
-                let request =
-                    PrintRequest { bitmap, density: job.density, trailing_feed_mm: if last { job.feed_mm } else { 0 } };
-                plans.push((copy, index, driver.plan_job(&request)?));
+                let trailing_feed_mm = if last { job.feed_mm } else { 0 };
+                // Plans are immutable. Only the final page can differ from the first copy.
+                let plan = if copy > 0 && trailing_feed_mm == 0 {
+                    Arc::clone(&plans[index].2)
+                } else {
+                    let request = PrintRequest { bitmap: bitmap.borrow(), density: job.density, trailing_feed_mm };
+                    Arc::new(driver.plan_job(&request)?)
+                };
+                plans.push((copy, index, plan));
             }
         }
         Ok(plans)
@@ -87,8 +98,8 @@ impl AppService {
             idempotency_key: request.idempotency_key,
             title: if title.is_empty() { "Untitled".into() } else { title },
             source_kind: snapshot.source_kind.into(),
-            printer_id: printer.id.clone(),
-            printer_name: printer.name.clone(),
+            printer_id: printer.id,
+            printer_name: printer.name,
             backend_id: printer.backend_id,
             profile_id: resolved.profile.id.clone(),
             profile_revision: resolved.profile.revision,
@@ -111,13 +122,25 @@ impl AppService {
             retry_of: None,
             revision: 0,
         };
-        let pages = [(snapshot.source_page, Arc::clone(&snapshot.bitmap))];
+        let pages = [(snapshot.source_page, snapshot.bitmap.as_ref())];
         let plans = Self::plan_pages(resolved.driver.as_ref(), &job, &pages)?;
         job.bytes_total = plans.iter().map(|(_, _, plan)| plan.print_bytes() as i64).sum();
-        self.admit(job, &pages)
+        // Page metadata excludes feed, even for a single copy with trailing feed.
+        let page_bytes = if job.copies == 1 && job.feed_mm != 0 {
+            let request = PrintRequest { bitmap: &snapshot.bitmap, density: job.density, trailing_feed_mm: 0 };
+            resolved.driver.plan_job(&request).map_or(0, |plan| plan.print_bytes() as i64)
+        } else {
+            plans[0].2.print_bytes() as i64
+        };
+        self.admit(job, &pages, &[page_bytes])
     }
 
-    fn admit<B: Borrow<MonoBitmap>>(&self, mut job: JobRow, pages: &[(u32, B)]) -> AppResult<JobSummary> {
+    fn admit<B: Borrow<MonoBitmap>>(
+        &self,
+        mut job: JobRow,
+        pages: &[(u32, B)],
+        per_page: &[i64],
+    ) -> AppResult<JobSummary> {
         // A job added now would wait for a queue that cannot run until the app restarts.
         if let Some(error) = self.fault_error() {
             return Err(error);
@@ -137,16 +160,7 @@ impl AppService {
             ));
         }
         job.revision = store.next_revision();
-        let driver = self.inner.registry.get_revision(&job.profile_id, job.profile_revision).map(|p| p.driver);
-        let per_page: Vec<i64> = pages
-            .iter()
-            .map(|(_, bitmap)| {
-                let bitmap = bitmap.borrow();
-                let request = PrintRequest { bitmap, density: job.density, trailing_feed_mm: 0 };
-                driver.as_ref().and_then(|d| d.plan_job(&request).ok()).map_or(0, |p| p.print_bytes() as i64)
-            })
-            .collect();
-        store.insert_job_shared(&job, pages, &per_page)?;
+        let rows = store.insert_job_shared(&job, pages, per_page)?;
         drop(store);
         self.log(
             LogLevel::Info,
@@ -158,9 +172,10 @@ impl AppService {
                 if job.copies == 1 { "y" } else { "ies" }
             ),
         );
-        self.emit_job(&job);
+        let summary = summarize(&job, &rows);
+        self.emit_summary(summary.clone());
         self.inner.wake.notify_one();
-        self.job_summary(&job)
+        Ok(summary)
     }
 
     /// The saved queue, newest first, with the queue's hold state and any service fault.
@@ -274,7 +289,7 @@ impl AppService {
         if let Some(existing) = existing {
             return self.job_summary(&existing);
         }
-        let (original, pages) = {
+        let (original, pages, per_page) = {
             let store = self.store();
             let original = store.get_job(job_id)?.ok_or_else(|| AppError::not_found("Job"))?;
             if !original.state.is_terminal() {
@@ -285,8 +300,12 @@ impl AppService {
                     "This job's print data was not kept. Open the source and print it again.",
                 ));
             }
-            let pages = store.load_pages(job_id)?;
-            (original, pages)
+            let rows = store.pages(job_id)?;
+            // A retry keeps the original raster, profile revision and per-page lengths.
+            let pages =
+                rows.iter().map(|row| Ok((row.source_page, store.load_page(row)?))).collect::<AppResult<Vec<_>>>()?;
+            let per_page = rows.iter().map(|row| row.encoded_bytes).collect::<Vec<_>>();
+            (original, pages, per_page)
         };
         if self.inner.registry.get_revision(&original.profile_id, original.profile_revision).is_none() {
             return Err(AppError::new(
@@ -305,10 +324,10 @@ impl AppService {
             bytes_sent: 0,
             error: None,
             partial_output: false,
-            retry_of: Some(original.id.clone()),
+            retry_of: Some(original.id),
             ..original
         };
-        self.admit(job, &pages)
+        self.admit(job, &pages, &per_page)
     }
 
     /// Delete a finished job and its saved data.
