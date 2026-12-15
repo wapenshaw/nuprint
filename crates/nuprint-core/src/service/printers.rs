@@ -122,22 +122,21 @@ impl AppService {
             let mut seen: HashMap<String, (Option<String>, Option<i16>)> = HashMap::new();
             let mut found = 0u32;
             while let Some(adv) = rx.recv().await {
-                let key = (adv.local_name.clone(), adv.rssi);
-                let previous = seen.get(&adv.backend_id).cloned();
-                let changed = match &previous {
-                    None => true,
-                    Some((name, rssi)) => *name != key.0 || rssi.zip(key.1).is_some_and(|(a, b)| (a - b).abs() >= 5),
-                };
-                if !changed {
+                let previous = seen.get(&adv.backend_id);
+                if let Some((name, rssi)) = previous
+                    && *name == adv.local_name
+                    && !rssi.zip(adv.rssi).is_some_and(|(a, b)| a.abs_diff(b) >= 5)
+                {
                     continue;
                 }
-                seen.insert(adv.backend_id.clone(), key);
+                let first = previous.is_none();
+                seen.insert(adv.backend_id.clone(), (adv.local_name.clone(), adv.rssi));
                 let device = service.discovered_printer(&adv);
                 if device.candidates.is_empty() && !include_unknown {
                     continue;
                 }
                 relock(&service.inner.discovered).insert(adv.backend_id.clone(), adv);
-                found += u32::from(previous.is_none());
+                found += u32::from(first);
                 service.emit(AppEvent::ScanDevice { scan_id: id.clone(), device });
             }
             let error = match scan.await {
@@ -172,8 +171,7 @@ impl AppService {
                 || a.local_name.as_deref() == Some(target)
         })
         .await?;
-        relock(&self.inner.discovered).insert(adv.backend_id.clone(), adv.clone());
-        Ok(self.discovered_printer(&adv))
+        Ok(self.remember_device(adv))
     }
 
     /// First supported device seen during a scan (CLI default target).
@@ -186,8 +184,13 @@ impl AppService {
         let registry = &self.inner.registry;
         let adv =
             locate(self.inner.transport.as_ref(), timeout, &cancel, |a| !registry.candidates(a).is_empty()).await?;
-        relock(&self.inner.discovered).insert(adv.backend_id.clone(), adv.clone());
-        Ok(self.discovered_printer(&adv))
+        Ok(self.remember_device(adv))
+    }
+
+    fn remember_device(&self, adv: Advertisement) -> DiscoveredPrinter {
+        let device = self.discovered_printer(&adv);
+        relock(&self.inner.discovered).insert(adv.backend_id.clone(), adv);
+        device
     }
 
     fn discovered(&self, discovery_id: &str) -> AppResult<Advertisement> {

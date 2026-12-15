@@ -95,9 +95,9 @@ fn image_params(adjust: &ImageAdjust) -> ImageParams {
     }
 }
 
-fn text_params(spec: &TextSpec) -> TextParams {
+fn text_params(spec: TextSpec) -> TextParams {
     TextParams {
-        text: spec.text.clone(),
+        text: spec.text,
         size_px: spec.size_px,
         family: match spec.family {
             FontFamily::Sans => nuprint_render::FontFamily::Sans,
@@ -202,9 +202,9 @@ impl AppService {
         let source_kind = source_kind_name(&request.source);
         let settings_json = persisted_settings(&request.source)?;
         // Cheap validation stays here; everything heavy runs in the bounded worker below.
-        let work: Box<dyn FnOnce() -> AppResult<(u32, RenderOutput)> + Send> = match request.source.clone() {
+        let work: Box<dyn FnOnce() -> AppResult<(u32, RenderOutput)> + Send> = match request.source {
             SourceSpec::Text(text) => {
-                let params = text_params(&text);
+                let params = text_params(text);
                 Box::new(move || Ok((1, nuprint_render::render_text(&params, &target)?)))
             }
             SourceSpec::TestPattern => Box::new(move || Ok((1, nuprint_render::test_pattern(&target)))),

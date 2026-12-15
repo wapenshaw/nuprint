@@ -369,19 +369,7 @@ impl ModelProfile {
         if !(MIN_CUSTOM_CHUNK_BYTES..=MAX_CUSTOM_CHUNK_BYTES).contains(&t.max_chunk_bytes) {
             return Err(format!("max_chunk_bytes must be {MIN_CUSTOM_CHUNK_BYTES}–{MAX_CUSTOM_CHUNK_BYTES}."));
         }
-        let waits = [
-            ("chunk_delay_ms", t.pacing.chunk_delay_ms),
-            ("boundary_delay_ms", t.pacing.boundary_delay_ms),
-            ("find_ms", t.timeouts.find_ms),
-            ("connect_ms", t.timeouts.connect_ms),
-            ("subscribe_ms", t.timeouts.subscribe_ms),
-            ("write_ms", t.timeouts.write_ms),
-            ("flow_pause_ms", t.timeouts.flow_pause_ms),
-            ("disconnect_ms", t.timeouts.disconnect_ms),
-        ];
-        if let Some((name, _)) = waits.iter().find(|(_, ms)| *ms > MAX_CUSTOM_WAIT_MS) {
-            return Err(format!("{name} must be at most {MAX_CUSTOM_WAIT_MS} ms."));
-        }
+        let pacing = [("chunk_delay_ms", t.pacing.chunk_delay_ms), ("boundary_delay_ms", t.pacing.boundary_delay_ms)];
         let timeouts = [
             ("find_ms", t.timeouts.find_ms),
             ("connect_ms", t.timeouts.connect_ms),
@@ -390,6 +378,9 @@ impl ModelProfile {
             ("flow_pause_ms", t.timeouts.flow_pause_ms),
             ("disconnect_ms", t.timeouts.disconnect_ms),
         ];
+        if let Some((name, _)) = pacing.iter().chain(&timeouts).find(|(_, ms)| *ms > MAX_CUSTOM_WAIT_MS) {
+            return Err(format!("{name} must be at most {MAX_CUSTOM_WAIT_MS} ms."));
+        }
         if let Some((name, _)) = timeouts.iter().find(|(_, ms)| *ms < MIN_CUSTOM_TIMEOUT_MS) {
             return Err(format!("{name} must be at least {MIN_CUSTOM_TIMEOUT_MS} ms."));
         }
