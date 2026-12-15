@@ -33,8 +33,16 @@
   <url type="vcs-browser">https://github.com/wapenshaw/nuprint</url>
   <screenshots>
     <screenshot type="default">
-      <caption>A note in the editor with its paper preview</caption>
-      <image>https://nuprint.app/og.png</image>
+      <caption>A note with its paper preview</caption>
+      <image>https://nuprint.app/images/app-text.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>A picture with its paper preview</caption>
+      <image>https://nuprint.app/images/app-picture.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>The Printers page with a saved printer and one found nearby</caption>
+      <image>https://nuprint.app/images/settings-printers.png</image>
     </screenshot>
   </screenshots>
   <provides>
