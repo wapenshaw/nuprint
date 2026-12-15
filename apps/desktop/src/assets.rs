@@ -1,23 +1,13 @@
-//! The app's own icons, drawn as 16-unit stroke icons, plus the shapes of the printer light and
-//! the brand mark. Everything else comes from GPUI Kit's default icon set.
+//! The app's icons, named from the Lucide set GPUI Kit bundles, and the shapes of the printer light
+//! and the brand mark, which are NuPrint's own drawings.
 
 use std::borrow::Cow;
 
+use gpui_kit::assets::IconName;
 use gpui_kit::component::IconNamed;
 use gpui_kit::{AssetSource, Result, SharedString};
 
 const PREFIX: &str = "nuprint/";
-
-/// A 16-unit stroke icon.
-macro_rules! stroke16 {
-    ($d:expr) => {
-        concat!(
-            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="black" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d=""#,
-            $d,
-            r#""/></svg>"#
-        )
-    };
-}
 
 /// A filled shape on the brand mark's 24-unit grid.
 macro_rules! fill24 {
@@ -43,52 +33,57 @@ macro_rules! stroke24 {
     };
 }
 
-/// The app's icons; `Icon::new(AppIcon::Printer)` draws one.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum AppIcon {
-    Save,
-    Queue,
-    Settings,
-    Chevron,
-    Close,
-    Search,
-    Refresh,
-    Printer,
-    Palette,
-    Pulse,
-    Update,
-    Open,
-    Rotate,
-    Check,
-    Info,
-}
-
-impl AppIcon {
-    fn file(self) -> &'static str {
-        match self {
-            AppIcon::Save => "save.svg",
-            AppIcon::Queue => "queue.svg",
-            AppIcon::Settings => "settings.svg",
-            AppIcon::Chevron => "chevron.svg",
-            AppIcon::Close => "close.svg",
-            AppIcon::Search => "search.svg",
-            AppIcon::Refresh => "refresh.svg",
-            AppIcon::Printer => "printer.svg",
-            AppIcon::Palette => "palette.svg",
-            AppIcon::Pulse => "pulse.svg",
-            AppIcon::Update => "update.svg",
-            AppIcon::Open => "open.svg",
-            AppIcon::Rotate => "rotate.svg",
-            AppIcon::Check => "check.svg",
-            AppIcon::Info => "info.svg",
+/// One table names each icon NuPrint draws, picks its Lucide drawing and embeds just those, so an
+/// icon named here cannot be missing from the binary.
+macro_rules! app_icons {
+    ($($name:ident => $icon:ident,)*) => {
+        /// The icons NuPrint draws; `Icon::new(AppIcon::Printer)` draws one.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        pub(crate) enum AppIcon {
+            $($name,)*
         }
-    }
+
+        gpui_kit::assets::icon_assets!(Icons, [$($icon,)*]);
+
+        impl IconNamed for AppIcon {
+            fn path(self) -> SharedString {
+                match self {
+                    $(AppIcon::$name => IconName::$icon.path(),)*
+                }
+            }
+        }
+    };
 }
 
-impl IconNamed for AppIcon {
-    fn path(self) -> SharedString {
-        format!("{PREFIX}{}", self.file()).into()
-    }
+app_icons! {
+    Save => Save,
+    Chevron => ChevronDown,
+    Search => BluetoothSearching,
+    Refresh => RefreshCw,
+    Printer => Printer,
+    Palette => Palette,
+    Pulse => Activity,
+    Update => Download,
+    Open => FolderOpen,
+    Rotate => RotateCw,
+    Check => Check,
+    Info => Info,
+    Pin => Pin,
+    Minimize => WindowMinimize,
+    Maximize => WindowMaximize,
+    Restore => WindowRestore,
+    WindowClose => WindowClose,
+    Bluetooth => Bluetooth,
+    BluetoothOff => BluetoothOff,
+    Pause => CirclePause,
+    Play => CirclePlay,
+    Trash => Trash,
+    Theme => SunMoon,
+    Motion => Sparkles,
+    AppWindow => AppWindow,
+    Drop => FileUp,
+    Alert => TriangleAlert,
+    Receipt => Receipt,
 }
 
 /// The path of one of the drawings below, for `svg().path(..)`.
@@ -97,31 +92,6 @@ pub(crate) fn shape(name: &str) -> SharedString {
 }
 
 const FILES: &[(&str, &str)] = &[
-    ("save.svg", stroke16!("M3 2.5h8l2.5 2.5v8.5H2.5v-11z M5 2.5v3.5h5V2.5 M5 13.5v-4h6v4")),
-    ("queue.svg", stroke16!("M3 4h10 M3 8h10 M3 12h6")),
-    (
-        "settings.svg",
-        stroke16!(
-            "M13.06 6.43 L14.80 6.83 L14.80 9.17 L13.06 9.57 L12.69 10.47 L13.63 11.98 L11.98 13.63 L10.47 12.69 L9.57 13.06 L9.17 14.80 L6.83 14.80 L6.43 13.06 L5.53 12.69 L4.02 13.63 L2.37 11.98 L3.31 10.47 L2.94 9.57 L1.20 9.17 L1.20 6.83 L2.94 6.43 L3.31 5.53 L2.37 4.02 L4.02 2.37 L5.53 3.31 L6.43 2.94 L6.83 1.20 L9.17 1.20 L9.57 2.94 L10.47 3.31 L11.98 2.37 L13.63 4.02 L12.69 5.53Z M5.9 8 a2.1 2.1 0 1 0 4.2 0 a2.1 2.1 0 1 0 -4.2 0"
-        ),
-    ),
-    ("chevron.svg", stroke16!("M4 6l4 4 4-4")),
-    ("close.svg", stroke16!("M4 4l8 8 M12 4l-8 8")),
-    ("search.svg", stroke16!("M11.5 7 a4.5 4.5 0 1 0 -9 0 a4.5 4.5 0 1 0 9 0 M10.5 10.5l3 3")),
-    ("refresh.svg", stroke16!("M13 8a5 5 0 1 1-1.5-3.6 M13 2.5v2.8h-2.8")),
-    (
-        "printer.svg",
-        stroke16!(
-            "M4.5 6V2.5h7V6 M4 6h8a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z M4.5 10.5h7v3h-7z"
-        ),
-    ),
-    ("palette.svg", stroke16!("M13.5 8 a5.5 5.5 0 1 0 -11 0 a5.5 5.5 0 1 0 11 0 M8 2.5a5.5 5.5 0 0 1 0 11z")),
-    ("pulse.svg", stroke16!("M1.5 8.5h3l2-5 3 9 2-4h3")),
-    ("update.svg", stroke16!("M8 2.5v7.5 M4.75 6.75 8 10l3.25-3.25 M2.5 11v2.5h11V11")),
-    ("open.svg", stroke16!("M2 4.5V12.5h12V6H8L6.5 4.5z")),
-    ("rotate.svg", stroke16!("M3 8a5 5 0 1 0 1.5-3.6 M3 2.5v2.8h2.8")),
-    ("check.svg", stroke16!("M3.5 8.5l3 3 6-7")),
-    ("info.svg", stroke16!("M14 8 a6 6 0 1 0 -12 0 a6 6 0 1 0 12 0 M8 7.2v3.8 M8 5v0.01")),
     // The printer light: the paper sticking out of the printer, on a 40-unit grid.
     (
         "light-paper.svg",
@@ -175,11 +145,16 @@ impl AssetSource for Assets {
         if let Some(name) = path.strip_prefix(PREFIX) {
             return Ok(FILES.iter().find(|(file, _)| *file == name).map(|(_, svg)| Cow::Borrowed(svg.as_bytes())));
         }
-        gpui_kit::assets::Assets.load(path)
+        match Icons.load(path)? {
+            Some(svg) => Ok(Some(svg)),
+            None => gpui_kit::assets::Assets.load(path),
+        }
     }
 
     fn list(&self, path: &str) -> Result<Vec<SharedString>> {
-        gpui_kit::assets::Assets.list(path)
+        let mut paths = Icons.list(path)?;
+        paths.extend(gpui_kit::assets::Assets.list(path)?);
+        Ok(paths)
     }
 }
 

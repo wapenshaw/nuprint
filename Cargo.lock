@@ -4980,6 +4980,8 @@ dependencies = [
  "nuprint-protocol",
  "nuprint-render",
  "nuprint-transport",
+ "objc2-app-kit 0.3.2",
+ "raw-window-handle",
  "rfd",
  "serde",
  "serde_json",

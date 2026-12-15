@@ -29,7 +29,7 @@ impl NuPrint {
                         this.update_newest = this.update.is_none();
                     } else if let Some(found) = &this.update {
                         let text = format!("NuPrint {} is available.", found.info.version);
-                        let action = Some(("See what’s new", View::Settings(Page::Updates)));
+                        let action = Some(("See what’s new", View::Settings(Section::Updates)));
                         this.notify_status(text, Tone::Neutral, action, cx);
                     }
                 }

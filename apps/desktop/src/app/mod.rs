@@ -11,13 +11,14 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
+use gpui_kit::base::{ReduceMotionPreference, set_reduce_motion_preference};
 use gpui_kit::component::IndexPath;
 use gpui_kit::component::input::{InputEvent, InputState, TextareaState};
 use gpui_kit::component::select::{SelectEvent, SelectState};
 use gpui_kit::component::slider::{SliderEvent, SliderState};
 use gpui_kit::{
     App, AppContext as _, Context, Entity, FocusHandle, Image, ImageFormat, RenderImage, SharedString, Subscription,
-    Window,
+    Window, WindowBounds,
 };
 use nuprint_core::api::*;
 use nuprint_core::{AppError, AppService, ErrorCode};
@@ -55,6 +56,12 @@ pub(crate) struct NuPrint {
 
     // ---- shell
     pub(crate) view: View,
+    /// The Settings section the Settings tab opens at.
+    pub(crate) section: Section,
+    /// The window's name in the title row: "NuPrint", or "NuPrint (2)" for a further copy.
+    pub(crate) title: SharedString,
+    /// A press on the title row that may become a window move (macOS and Linux).
+    pub(crate) title_drag: bool,
     pub(crate) dialog: Option<Dialog>,
     pub(crate) dialog_error: String,
     pub(crate) menu_open: bool,
@@ -143,14 +150,10 @@ impl NuPrint {
         service: AppService,
         rt: tokio::runtime::Handle,
         data_dir: PathBuf,
+        prefs: Prefs,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let prefs: Prefs = std::fs::read(data_dir.join("prefs.json"))
-            .ok()
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_default();
-
         let text = cx.new(|cx| TextareaState::new(window, cx).rows(7).default_value(DEFAULT_TEXT));
         let sizes: Vec<SharedString> = SIZE_PRESETS.iter().map(|s| SharedString::from(s.to_string())).collect();
         let default_size = SIZE_PRESETS.iter().position(|s| *s == 28).unwrap_or(5);
@@ -210,6 +213,17 @@ impl NuPrint {
             ));
         }
         subscriptions.push(cx.observe_window_appearance(window, |this, window, cx| this.apply_theme(window, cx)));
+        // The system accent can change while NuPrint is in the background; look again on return.
+        subscriptions.push(cx.observe_window_activation(window, |this, window, cx| {
+            if window.is_window_active() && this.prefs.accent == theme::SYSTEM_ACCENT as i32 {
+                this.apply_theme(window, cx);
+            }
+        }));
+        let weak = cx.entity().downgrade();
+        window.on_window_should_close(cx, move |window, cx| {
+            let _ = weak.update(cx, |this, _| this.save_window(window));
+            true
+        });
 
         let app_info = service.app_info();
         let profiles = service.profiles();
@@ -220,6 +234,7 @@ impl NuPrint {
         let icon_images =
             ICON_CHOICES.iter().map(|(_, png)| Arc::new(Image::from_bytes(ImageFormat::Png, png.to_vec()))).collect();
 
+        let title = window_title(&data_dir);
         let mut this = Self {
             service,
             rt,
@@ -228,7 +243,10 @@ impl NuPrint {
             app_info,
             focus: cx.focus_handle(),
             icon_images,
-            view: View::Workspace,
+            view: View::Print,
+            section: Section::Appearance,
+            title,
+            title_drag: false,
             dialog: None,
             dialog_error: String::new(),
             menu_open: false,
@@ -294,6 +312,10 @@ impl NuPrint {
             _subscriptions: subscriptions,
         };
         this.apply_theme(window, cx);
+        this.apply_motion(cx);
+        if this.prefs.on_top {
+            crate::platform::keep_on_top(window, true);
+        }
         this.focus.focus(window, cx);
         // Before the first preview, so it already knows the printer.
         this.load_printers_now(window, cx);
@@ -373,12 +395,30 @@ impl NuPrint {
     // ---------------------------------------------------------------- shell
 
     pub(crate) fn show_view(&mut self, view: View, window: &mut Window, cx: &mut Context<Self>) {
-        self.view = view;
-        self.menu_open = false;
-        if view == View::Settings(Page::Printers) {
+        if let View::Settings(section) = view {
+            self.section = section;
+        }
+        if view == View::Printers && self.view != View::Printers {
             self.refresh_adapter(window, cx);
         }
+        self.view = view;
+        self.menu_open = false;
         cx.notify();
+    }
+
+    /// The page of tab `index`, Settings at its last section. A dialog keeps the page it opened
+    /// over until it is dismissed.
+    pub(crate) fn show_tab(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if self.dialog.is_some() {
+            return;
+        }
+        let view = match index % View::TABS.len() {
+            0 => View::Print,
+            1 => View::Queue,
+            2 => View::Printers,
+            _ => View::Settings(self.section),
+        };
+        self.show_view(view, window, cx);
     }
 
     pub(crate) fn close_dialog(&mut self, cx: &mut Context<Self>) {
@@ -398,22 +438,47 @@ impl NuPrint {
     }
 
     /// Escape: the topmost overlay closes.
-    pub(crate) fn close_overlay(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn close_overlay(&mut self, cx: &mut Context<Self>) {
         if self.dialog.is_some() {
             self.close_dialog(cx);
         } else if self.menu_open {
             self.menu_open = false;
             cx.notify();
-        } else if self.view != View::Workspace {
-            self.show_view(View::Workspace, window, cx);
         }
+    }
+
+    // ---------------------------------------------------------------- the window
+
+    /// Keep the window above other windows, or let it go back among them.
+    pub(crate) fn set_on_top(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.prefs.on_top = on;
+        self.save_prefs();
+        crate::platform::keep_on_top(window, on);
+        cx.notify();
+    }
+
+    /// Remember where the window is, for the next start. A maximized or fullscreen window keeps
+    /// its restored size.
+    fn save_window(&mut self, window: &Window) {
+        let (bounds, maximized) = match window.window_bounds() {
+            WindowBounds::Windowed(bounds) => (bounds, false),
+            WindowBounds::Maximized(bounds) | WindowBounds::Fullscreen(bounds) => (bounds, true),
+        };
+        self.prefs.window = Some(SavedWindow {
+            x: f32::from(bounds.origin.x),
+            y: f32::from(bounds.origin.y),
+            width: f32::from(bounds.size.width),
+            height: f32::from(bounds.size.height),
+            maximized,
+        });
+        self.save_prefs();
     }
 
     // ---------------------------------------------------------------- appearance
 
     pub(crate) fn palette(&self, window: &Window) -> Palette {
         let mode = Mode::from_index(self.prefs.mode);
-        Palette::new(theme::is_dark(mode, window.appearance()), self.prefs.accent.clamp(0, 4) as usize)
+        Palette::new(theme::is_dark(mode, window.appearance()), self.prefs.accent.clamp(0, 5) as usize)
     }
 
     fn apply_theme(&mut self, window: &Window, cx: &mut Context<Self>) {
@@ -439,10 +504,25 @@ impl NuPrint {
         cx.notify();
     }
 
+    /// Animations: 0 follows the system's reduced-motion setting, 1 always, 2 never.
+    pub(crate) fn set_motion(&mut self, motion: i32, cx: &mut Context<Self>) {
+        self.prefs.motion = motion;
+        self.save_prefs();
+        self.apply_motion(cx);
+        cx.notify();
+    }
+
+    fn apply_motion(&self, cx: &mut App) {
+        let preference = match self.prefs.motion {
+            1 => ReduceMotionPreference::Allow,
+            2 => ReduceMotionPreference::Reduce,
+            _ => ReduceMotionPreference::System,
+        };
+        set_reduce_motion_preference(preference, cx);
+    }
+
     pub(crate) fn save_prefs(&self) {
-        if let Ok(json) = serde_json::to_vec(&self.prefs) {
-            let _ = std::fs::write(self.data_dir.join("prefs.json"), json);
-        }
+        self.prefs.save(&self.data_dir);
     }
 
     // ---------------------------------------------------------------- service events
@@ -503,6 +583,16 @@ impl NuPrint {
         }
         cx.notify();
     }
+}
+
+/// "NuPrint", or "NuPrint (N)" for a further copy, whose data folder is `window-N`.
+fn window_title(data_dir: &std::path::Path) -> SharedString {
+    data_dir
+        .file_name()
+        .and_then(|name| name.to_str())
+        .and_then(|name| name.strip_prefix("window-"))
+        .map(|number| format!("NuPrint ({number})").into())
+        .unwrap_or_else(|| "NuPrint".into())
 }
 
 /// A whole-number field from `min` to `max` with a stepper.

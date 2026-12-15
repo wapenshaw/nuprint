@@ -1,5 +1,6 @@
-//! Small confirmation and editing dialogs, centred over the dimmed window: a head with the title
-//! and Close, the body, and a footer bar.
+//! Confirmation and editing dialogs, as Fluent's content dialog: a title, the body and a footer
+//! band of buttons on a raised card, centred over the dimmed window. The scrim fades and the card
+//! rises in; both close at once.
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
@@ -8,7 +9,9 @@ use gpui_kit::component::radio::Radio;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, App, Context, Div, SharedString, div, px};
+use gpui_kit::{
+    AnimationExt as _, AnyElement, BoxShadow, Context, Div, FontWeight, SharedString, Window, div, hsla, px,
+};
 use nuprint_core::api::SupportLevel;
 use serde_json::Value;
 
@@ -16,10 +19,15 @@ use super::widgets::*;
 use crate::app::NuPrint;
 use crate::labels::*;
 use crate::state::*;
-use crate::theme::{Palette, Tone};
+use crate::theme::{Palette, Tone, dp};
 
 impl NuPrint {
-    pub(super) fn render_dialog(&self, p: &Palette, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    pub(super) fn render_dialog(
+        &self,
+        p: &Palette,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let Some(dialog) = &self.dialog else { return div().into_any_element() };
         let (title, width, body, footer): (SharedString, f32, Vec<AnyElement>, Vec<AnyElement>) = match dialog {
             Dialog::Save(save) => self.save_dialog(save, p, cx),
@@ -76,46 +84,80 @@ impl NuPrint {
             }
             Dialog::Advanced(adv) => self.advanced_dialog(adv, p, cx),
         };
-        let card = modal_card(p)
-            .w(px(width))
+        let card = v_flex()
+            .id("dialog")
+            .occlude()
+            .w(dp(width))
             .max_w_full()
             .max_h_full()
+            .overflow_hidden()
+            .rounded(dp(8.))
+            .border_1()
+            .border_color(p.stroke_strong)
+            .bg(p.dialog)
+            .shadow(vec![
+                BoxShadow::new(px(0.), dp(32.), p.shadow).blur_radius(dp(64.)),
+                BoxShadow::new(px(0.), dp(2.), hsla(0., 0., 0., if p.dark { 0.37 } else { 0.17 })).blur_radius(dp(21.)),
+            ])
+            .role(gpui_kit::Role::Dialog)
+            .aria_label(title.clone())
             .child(
-                h_flex()
-                    .pl(px(18.))
-                    .pr(px(14.))
-                    .py(px(12.))
-                    .gap(px(12.))
-                    .border_b_1()
-                    .border_color(p.line)
-                    .child(heading(title, p).flex_1())
-                    .child(
-                        Button::new("dialog-close")
-                            .ghost()
-                            .label("Close")
-                            .on_click(cx.listener(|this, _, _, cx| this.close_dialog(cx))),
-                    ),
+                div()
+                    .px(dp(24.))
+                    .pt(dp(22.))
+                    .pb(dp(10.))
+                    .text_size(dp(20.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(p.ink)
+                    .child(title),
             )
-            .child(div().id("dialog-body").flex_1().min_h(px(0.)).overflow_y_scrollbar().child(
-                v_flex().px(px(18.)).py(px(16.)).gap(px(14.)).children(body).when(!self.dialog_error.is_empty(), |d| {
-                    d.child(note("Error", self.dialog_error.clone(), Tone::Bad, p))
-                }),
-            ))
+            .child(
+                div().id("dialog-body").flex_1().min_h(px(0.)).overflow_y_scrollbar().child(
+                    v_flex()
+                        .px(dp(24.))
+                        .pt(dp(4.))
+                        .pb(dp(22.))
+                        .gap(dp(14.))
+                        .children(body)
+                        .when(!self.dialog_error.is_empty(), |d| {
+                            d.child(note("Error", self.dialog_error.clone(), Tone::Bad, p))
+                        }),
+                ),
+            )
             .child(
                 h_flex()
-                    .px(px(18.))
-                    .py(px(12.))
-                    .gap(px(8.))
+                    .px(dp(24.))
+                    .py(dp(20.))
+                    .gap(dp(8.))
                     .justify_end()
+                    .bg(p.dialog_footer)
                     .border_t_1()
-                    .border_color(p.line)
+                    .border_color(p.stroke)
                     .children(footer),
+            )
+            .with_animation(
+                "dialog-enter",
+                crate::theme::animation(crate::theme::SLOW, crate::theme::ease_out, cx),
+                |card, t| card.opacity(t).mt(dp(24. * (1. - t))),
             );
-        let entity = cx.entity().downgrade();
-        modal("dialog-scrim", card, p, move |_, cx: &mut App| {
-            let _ = entity.update(cx, |this, cx| this.close_dialog(cx));
-        })
-        .into_any_element()
+        div()
+            .id("dialog-scrim")
+            .absolute()
+            .inset_0()
+            .occlude()
+            .flex()
+            .items_center()
+            .justify_center()
+            .p(dp(32.))
+            .bg(p.scrim)
+            .on_click(cx.listener(|this, _, _, cx| this.close_dialog(cx)))
+            .child(card)
+            .with_animation(
+                "scrim-enter",
+                crate::theme::animation(crate::theme::NORMAL, crate::theme::ease_out, cx),
+                |scrim, t| scrim.opacity(t),
+            )
+            .into_any_element()
     }
 
     fn save_dialog(
@@ -198,21 +240,25 @@ impl NuPrint {
                 let invalid =
                     !value.is_empty() && value.trim().parse::<u64>().ok().is_none_or(|n| !(lo..=hi).contains(&n));
                 any_invalid |= invalid;
-                v_flex()
-                    .gap(px(4.))
-                    .child(field_label(*label, p))
-                    .child(Input::new(&adv.quick[index]))
-                    .when(invalid, |d| {
-                        d.child(div().text_size(px(HINT)).text_color(p.bad_ink).child(format!("Use {lo} to {hi}")))
-                    })
+                v_flex().gap(dp(4.)).child(field_label(*label, p)).child(Input::new(&adv.quick[index])).when(
+                    invalid,
+                    |d| {
+                        d.child(
+                            div()
+                                .text_size(dp(crate::theme::SMALL))
+                                .text_color(p.bad_ink)
+                                .child(format!("Use {lo} to {hi}")),
+                        )
+                    },
+                )
             })
             .collect();
         let changed = json != adv.doc.current_json.as_str();
         let mono = cx.theme().mono_font_family.clone();
         let mut rows = fields.into_iter();
-        let grid = v_flex().gap(px(12.)).children((0..2).map(|_| {
+        let grid = v_flex().gap(dp(12.)).children((0..2).map(|_| {
             h_flex()
-                .gap(px(16.))
+                .gap(dp(16.))
                 .items_start()
                 .children(rows.by_ref().take(3).map(|field| field.flex_1().min_w(px(0.))))
         }));
@@ -230,10 +276,10 @@ impl NuPrint {
                 "All settings (JSON)",
                 None,
                 v_flex()
-                    .gap(px(4.))
-                    .child(Textarea::new(&adv.json).h(px(190.)).font_family(mono).text_size(px(12.5)))
+                    .gap(dp(4.))
+                    .child(Textarea::new(&adv.json).h(dp(190.)).font_family(mono).text_size(dp(12.5)))
                     .when(!parsed_ok, |d| {
-                        d.child(div().text_size(px(HINT)).text_color(p.bad_ink).child("Not valid JSON"))
+                        d.child(div().text_size(dp(crate::theme::SMALL)).text_color(p.bad_ink).child("Not valid JSON"))
                     }),
                 p,
             )
