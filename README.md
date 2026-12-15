@@ -56,7 +56,7 @@ On Windows, get NuPrint from the [Microsoft Store](https://apps.microsoft.com/de
 
 The Windows installer needs no admin rights. A Store copy and an installer copy keep separate printers and queues. The desktop app checks for updates when you ask, or at startup if you enable that option. Windows and macOS install updates in **Settings → Updates**; on Linux, the app opens the release page. The Microsoft Store updates its own copy.
 
-NuPrint is one Rust desktop app, built with GPUI, plus the `nuprint` CLI. The desktop app shares its Rust rendering and printer engine with the CLI. Its Windows development build was exercised on 2026-12-14; paper output was not confirmed, and release installers, upgrade paths, updater installation, macOS and Linux remain unverified for this app ([validation](docs/validation.md)).
+NuPrint is one Rust desktop app, built with GPUI, plus the `nuprint` CLI. The desktop app shares its Rust rendering and printer engine with the CLI. Its Windows development build printed to an SC03h on 2026-12-14 and 2026-12-15, and the owner confirmed the strips; release installers, upgrade paths, updater installation, macOS and Linux remain unverified for this app ([validation](docs/validation.md)).
 
 ### Signing
 
