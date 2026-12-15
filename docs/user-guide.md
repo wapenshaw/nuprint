@@ -43,7 +43,7 @@ The first time you open NuPrint without a saved printer, a short guide walks you
 3. On **Print**, write a note, or open a picture or one page of a PDF. You can also drop an image or PDF anywhere on the window. The preview shows exactly what will print, with a millimetre ruler beside it; **Actual size** and **Fit width** above it zoom it, and **Save as PNG** saves the print as an image. Pinch, Ctrl+scroll (⌘+scroll) or the zoom buttons in its corner zoom further, dragging moves the paper, and a double-click fits it to the width. Drag the divider between the settings and the preview to resize them; in a narrow window, **What to print** opens the settings over the preview.
 4. Under the preview, set darkness, copies and extra feed (0 to 12 mm), then press **Print**. The bar shows how much paper the job will use.
 
-![The Printers page with a saved SC03h and the Find printers button](images/settings-printers.png)
+![The Printers page with a saved SC03h, and the same printer found nearby with its signal strength](images/settings-printers.png)
 
 ### The queue
 
@@ -59,7 +59,7 @@ A job is **uncertain** when NuPrint can't tell whether it printed, for example i
 
 **Settings → Appearance** sets light or dark mode (or matches the system), the accent colour (pink, indigo, coral, ocean, teal, or your system's own accent) and the app icon (little printer, curl, ribbon or air roll). **Animations** can follow the system's reduced-motion setting or be turned on or off. On Windows, **Keep NuPrint above other windows**, or the pin beside the window buttons, keeps the window on top.
 
-![Settings → Appearance in dark mode with the system accent](images/settings-appearance-dark.png)
+![Settings → Appearance in light mode with the pink accent](images/settings-appearance.png)
 
 ### Updates
 
@@ -70,6 +70,8 @@ A job is **uncertain** when NuPrint can't tell whether it printed, for example i
 **Settings → Statistics** charts the paper used per day over the last two weeks and your jobs by outcome, from the jobs in the queue.
 
 While NuPrint finds printers, each one shows a small chart of its signal strength. **Inspect** lists a device's Bluetooth services and characteristics as a tree; hover over one to see what it is for. It does not print.
+
+![Inspect showing an SC03h's Bluetooth services, with the card for its print data characteristic](images/inspect-printer.png)
 
 **Settings → Diagnostics** shows the activity log and exports a report to attach to a bug or printer report. Device names, addresses and job titles are hidden unless you choose to include them, and your documents are never uploaded.
 

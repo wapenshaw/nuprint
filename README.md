@@ -17,21 +17,28 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/app-text.png" alt="NuPrint's Print page with a short note on the left and its paper preview on the right">
+  <img src="docs/images/app-text.png" alt="NuPrint's Print page with a note and a heading on the left and its paper preview on the right">
 </p>
 
 ## What it does
 
 - **Write, open, print.** Type a note with headings, or open a picture or one page of a PDF.
-- **See the exact print.** The preview is the bitmap the printer will receive, dot for dot, with a millimetre ruler and a paper estimate.
+- **See the exact print.** The preview is the bitmap the printer will receive, dot for dot, with a millimetre ruler and a paper estimate. Zoom in and drag it around, and watch the paper feed out as it prints.
 - **Talks to the printer directly.** NuPrint finds the printer over Bluetooth LE and sends the job itself. Nothing to install on the printer side.
-- **A queue you can trust.** Jobs survive a restart, can be cancelled, and are never resent on their own if a transfer was interrupted.
+- **Set up in four steps.** A first-run guide finds your printer, saves it and checks the connection. Nothing prints until you press Print.
+- **Everything a keystroke away.** Ctrl+K (⌘K) searches every page, action, printer and setting.
+- **A queue you can trust.** Jobs survive a restart, can be cancelled, and are never resent on their own if a transfer was interrupted. A notification says how each job went.
+- **See what's going on.** Signal strength while it looks for printers, a tree of a printer's Bluetooth services, and charts of the paper you've used.
 - **Private.** Documents never leave your computer, and diagnostics hide device names and job titles unless you include them.
-- **Yours to style.** Light or dark, four accent colours and four app icons.
+- **Yours to style.** Light or dark, five accent colours or your system's own, and four app icons.
 
 <p align="center">
-  <img src="docs/images/app-picture-dark.png" width="49%" alt="A picture dithered for thermal paper, in dark mode with the pink accent">
-  <img src="docs/images/settings-printers.png" width="49%" alt="The Printers page showing a saved, verified SC03h printer and the Find printers button">
+  <img src="docs/images/app-picture.png" width="49%" alt="A picture dithered for thermal paper, zoomed in on the paper preview">
+  <img src="docs/images/command-palette.png" width="49%" alt="The command search open over the Print page, matching darkness and theme commands">
+</p>
+<p align="center">
+  <img src="docs/images/setup-guide.png" width="49%" alt="The setup guide on its Find it step, with a saved SC03h found nearby">
+  <img src="docs/images/settings-statistics.png" width="49%" alt="Settings → Statistics with paper used per day and jobs by outcome">
 </p>
 
 ## Download
