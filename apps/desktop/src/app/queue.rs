@@ -1,9 +1,11 @@
 //! The queue: reloading jobs with their small previews, hold, cancel, retry, remove and clear.
 
 use std::collections::HashSet;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use gpui_kit::{Context, Window};
 use nuprint_core::api::*;
+use nuprint_core::{AppError, ErrorCode};
 
 use super::{NuPrint, decode_png};
 use crate::state::*;
@@ -12,33 +14,42 @@ use crate::theme::Tone;
 impl NuPrint {
     /// Reload the jobs on a blocking thread: it reads the store and decodes new job previews.
     pub(crate) fn refresh_jobs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.jobs_seq += 1;
+        // Clearing history emits one event per job. Allow only one read and one pending refresh.
+        if self.jobs_loading {
+            self.jobs_refresh_pending = true;
+            return;
+        }
         self.jobs_loading = true;
-        let seq = self.jobs_seq;
         let service = self.service.clone();
         let cached: HashSet<String> = self.thumbs.keys().cloned().collect();
         self.run_blocking(
             window,
             cx,
             move || {
-                let queue = service.list_jobs()?;
-                let thumbs: Vec<_> = queue
-                    .jobs
-                    .iter()
-                    .filter(|job| !cached.contains(&job.id))
-                    .filter_map(|job| Some((job.id.clone(), decode_png(&service.job_page_png(&job.id)?)?)))
-                    .collect();
-                Ok::<_, nuprint_core::AppError>((queue, thumbs))
+                // A panic must still reach the callback, or `jobs_loading` would block every later refresh.
+                catch_unwind(AssertUnwindSafe(|| {
+                    let queue = service.list_jobs()?;
+                    let thumbs: Vec<_> = queue
+                        .jobs
+                        .iter()
+                        .filter(|job| !cached.contains(&job.id))
+                        .filter_map(|job| Some((job.id.clone(), decode_png(&service.job_page_png(&job.id)?)?)))
+                        .collect();
+                    Ok::<_, AppError>((queue, thumbs))
+                }))
+                .unwrap_or_else(|_| Err(AppError::new(ErrorCode::Internal, "Could not read the queue.")))
             },
-            move |this, loaded, _, cx| {
-                if this.jobs_seq != seq {
+            move |this, loaded, window, cx| {
+                this.jobs_loading = false;
+                if std::mem::take(&mut this.jobs_refresh_pending) {
+                    this.refresh_jobs(window, cx);
                     return;
                 }
-                this.jobs_loading = false;
                 match loaded {
                     Ok((queue, thumbs)) => {
                         this.thumbs.extend(thumbs);
-                        this.thumbs.retain(|id, _| queue.jobs.iter().any(|j| &j.id == id));
+                        let ids: HashSet<_> = queue.jobs.iter().map(|job| &job.id).collect();
+                        this.thumbs.retain(|id, _| ids.contains(id));
                         this.held = queue.held;
                         this.fault = queue.fault.map(|f| f.message).unwrap_or_default();
                         this.jobs = queue.jobs;

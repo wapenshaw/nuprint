@@ -162,7 +162,7 @@ pub(crate) struct NuPrint {
     pub(crate) tracked: Option<String>,
     /// While the queue and its thumbnails are being read.
     pub(crate) jobs_loading: bool,
-    jobs_seq: u64,
+    jobs_refresh_pending: bool,
 
     // ---- diagnostics
     pub(crate) logs: VecDeque<LogLine>,
@@ -349,7 +349,7 @@ impl NuPrint {
             fault: String::new(),
             tracked: None,
             jobs_loading: false,
-            jobs_seq: 0,
+            jobs_refresh_pending: false,
             logs,
             include_ids: false,
             report: None,
@@ -742,25 +742,46 @@ pub(crate) fn decode_png(bytes: &[u8]) -> Option<Arc<RenderImage>> {
 /// pixels so the dots stay sharp when the GPU scales the image to the screen. Straight from the
 /// packed rows, with no PNG in between.
 pub(crate) fn bitmap_image(bitmap: &MonoBitmap, scale: u32) -> Option<Arc<RenderImage>> {
+    let image = scaled_bitmap(bitmap, scale.max(1))?;
+    Some(Arc::new(RenderImage::new(vec![image::Frame::new(image)])))
+}
+
+fn scaled_bitmap(bitmap: &MonoBitmap, scale: u32) -> Option<image::RgbaImage> {
     const BLACK: [u8; 4] = [0, 0, 0, 255];
     const WHITE: [u8; 4] = [255, 255, 255, 255];
-    let (width, height, scale) = (bitmap.width(), bitmap.height(), scale.max(1));
+    let (width, height) = (bitmap.width(), bitmap.height());
     let row_bytes = (width * scale) as usize * 4;
     let mut pixels = Vec::with_capacity(row_bytes * (height * scale) as usize);
-    let mut row = Vec::with_capacity(row_bytes);
     for packed in bitmap.rows() {
-        row.clear();
+        let start = pixels.len();
         for x in 0..width as usize {
             // MSB-first, 1 = black.
             let dot = if packed[x / 8] & (0x80 >> (x % 8)) != 0 { BLACK } else { WHITE };
             for _ in 0..scale {
-                row.extend_from_slice(&dot);
+                pixels.extend_from_slice(&dot);
             }
         }
-        for _ in 0..scale {
-            pixels.extend_from_slice(&row);
+        for _ in 1..scale {
+            pixels.extend_from_within(start..start + row_bytes);
         }
     }
-    let image = image::RgbaImage::from_raw(width * scale, height * scale, pixels)?;
-    Some(Arc::new(RenderImage::new(vec![image::Frame::new(image)])))
+    image::RgbaImage::from_raw(width * scale, height * scale, pixels)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scaled_preview_repeats_dots_and_skips_row_padding() {
+        let bitmap = MonoBitmap::from_packed(9, 2, vec![0x80, 0x80, 0x55, 0]).unwrap();
+        for scale in [1, 2, 3] {
+            let image = scaled_bitmap(&bitmap, scale).unwrap();
+            assert_eq!(image.dimensions(), (9 * scale, 2 * scale));
+            for (x, y, pixel) in image.enumerate_pixels() {
+                let shade = if bitmap.get(x / scale, y / scale) { 0 } else { 255 };
+                assert_eq!(pixel.0, [shade, shade, shade, 255]);
+            }
+        }
+    }
 }
