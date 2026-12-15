@@ -10,7 +10,6 @@ use gpui_kit::component::{Disableable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{AnimationExt as _, Context, Div, Window, div, px, relative};
 
-use super::INSPECTOR_WIDTH;
 use super::widgets::*;
 use crate::app::NuPrint;
 use crate::assets::AppIcon;
@@ -40,7 +39,7 @@ impl NuPrint {
                 p,
             )),
         };
-        card(p).w(dp(INSPECTOR_WIDTH)).flex_none().h_full().overflow_hidden().child(
+        card(p).size_full().overflow_hidden().child(
             div().id("inspector").size_full().overflow_y_scrollbar().child(
                 v_flex()
                     .px(dp(16.))

@@ -2,6 +2,7 @@
 //! save, remove, inspect and tune them.
 
 use gpui_kit::component::input::{InputEvent, InputState, TextareaState};
+use gpui_kit::component::tree::TreeState;
 use gpui_kit::{AppContext as _, Context, Window};
 use nuprint_core::AppError;
 use nuprint_core::api::*;
@@ -11,6 +12,10 @@ use super::NuPrint;
 use crate::labels::{QUICK_FIELDS, get_path, set_path};
 use crate::state::*;
 use crate::theme::Tone;
+use crate::ui::gatt_items;
+
+/// How often a found printer's signal is sampled for its sparkline.
+const SIGNAL_INTERVAL: std::time::Duration = std::time::Duration::from_millis(400);
 
 impl NuPrint {
     pub(crate) fn selected_printer(&self) -> Option<&SavedPrinter> {
@@ -71,6 +76,11 @@ impl NuPrint {
         self.profiles = profiles;
         self.selected = selected;
         self.mark_saved_devices();
+        // With no printer saved yet, the first-run guide opens once.
+        if self.printers.is_empty() && !self.prefs.onboarded && !self.onboarding_offered {
+            self.onboarding_offered = true;
+            self.onboarding = Some(0);
+        }
 
         if let Some(profile) = self.selected_profile().cloned() {
             let max_copies = f64::from(profile.max_copies);
@@ -153,8 +163,24 @@ impl NuPrint {
             return;
         }
         self.found.clear();
+        self.signal.clear();
         self.scan_error.clear();
         self.scan = Some(String::new());
+        // Sample each printer's signal while the scan runs, for its sparkline.
+        cx.spawn_in(window, async move |this, cx| {
+            loop {
+                cx.background_executor().timer(SIGNAL_INTERVAL).await;
+                let scanning = this.update(cx, |this, cx| {
+                    this.sample_signal();
+                    cx.notify();
+                    this.scan.is_some()
+                });
+                if !matches!(scanning, Ok(true)) {
+                    break;
+                }
+            }
+        })
+        .detach();
         let service = self.service.clone();
         let request = StartScanRequest { duration_s: Some(8), include_unknown: Some(self.include_unknown) };
         self.run(window, cx, async move { service.start_scan(request).await }, |this, result, _, _| match result {
@@ -248,9 +274,16 @@ impl NuPrint {
         let id = device.discovery_id.clone();
         self.open_dialog(Dialog::Inspect { title, result: None }, cx);
         let service = self.service.clone();
-        self.run(window, cx, async move { service.inspect_device(&id).await }, |this, result, _, _| {
+        self.run(window, cx, async move { service.inspect_device(&id).await }, |this, result, _, cx| {
             if let Some(Dialog::Inspect { result: shown, .. }) = &mut this.dialog {
-                *shown = Some(result.map(|i| inspection_text(&i)).map_err(|e| e.message));
+                *shown = Some(
+                    result
+                        .map(|inspection| {
+                            let items = gatt_items(&inspection);
+                            Inspected { tree: cx.new(|cx| TreeState::new(cx).items(items)), inspection }
+                        })
+                        .map_err(|e| e.message),
+                );
             }
         });
     }
@@ -423,7 +456,8 @@ fn field_text(value: &Value) -> String {
     value.to_string().trim_matches('"').to_owned()
 }
 
-fn inspection_text(inspection: &DeviceInspection) -> String {
+/// An inspection as plain text, for copying.
+pub(crate) fn inspection_text(inspection: &DeviceInspection) -> String {
     let mut out = String::new();
     for service in &inspection.services {
         out += &format!("Service {}\n", service.uuid);

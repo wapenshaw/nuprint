@@ -3,6 +3,7 @@
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::scroll::ScrollableElement as _;
+use gpui_kit::component::skeleton::Skeleton;
 use gpui_kit::component::{Disableable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, BoxShadow, Context, Div, ObjectFit, Window, div, hsla, img, px};
@@ -116,6 +117,10 @@ impl NuPrint {
                 let height = (50. * ratio).min(84.);
                 div().p(dp(3.)).child(img(thumb.clone()).w(dp(50.)).h(dp(height)).object_fit(ObjectFit::Contain))
             }
+            // While the thumbnails load, a pulsing block the size the receipt will be.
+            None if self.jobs_loading => div()
+                .p(dp(3.))
+                .child(Skeleton::new().w(dp(50.)).h(dp((job.height as f32 / 8.).clamp(20., 80.))).rounded(dp(2.))),
             None => div().h(dp((job.height as f32 / 8.).clamp(20., 80.) + 6.)),
         };
         let id = job.id.clone();

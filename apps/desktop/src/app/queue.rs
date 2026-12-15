@@ -13,6 +13,7 @@ impl NuPrint {
     /// Reload the jobs on a blocking thread: it reads the store and decodes new job previews.
     pub(crate) fn refresh_jobs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.jobs_seq += 1;
+        self.jobs_loading = true;
         let seq = self.jobs_seq;
         let service = self.service.clone();
         let cached: HashSet<String> = self.thumbs.keys().cloned().collect();
@@ -33,6 +34,7 @@ impl NuPrint {
                 if this.jobs_seq != seq {
                     return;
                 }
+                this.jobs_loading = false;
                 match loaded {
                     Ok((queue, thumbs)) => {
                         this.thumbs.extend(thumbs);
