@@ -708,23 +708,29 @@ async fn uppercase_model_is_not_offered() {
 async fn copies_apply_feed_once_after_the_last_copy() {
     let mut h = start(vec![sc03h("SC03h-TEST", Sim::default())], None);
     let printer = h.save_first_printer().await;
-    let preview = h.preview("Twice").await;
+    let preview = h.preview("Three copies").await;
+    let bitmap = h.service.preview_bitmap(&preview.snapshot_id).unwrap();
     let job = h
         .service
         .enqueue(EnqueueRequest {
             snapshot_id: preview.snapshot_id.clone(),
             printer_id: printer.id.clone(),
-            copies: 2,
+            copies: 3,
             density: D::Normal,
             feed_mm: 12,
             idempotency_key: "copies".into(),
             title: "x".into(),
         })
         .unwrap();
-    assert!((job.paper_mm - (preview.length_mm * 2.0 + 12.0)).abs() < 0.01);
+    assert!((job.paper_mm - (preview.length_mm * 3.0 + 12.0)).abs() < 0.01);
     let done = h.wait_terminal(&job.id).await;
     assert_eq!(done.state, JobState::Completed);
     let written = h.print_bytes_written();
+    let plain = expected_bytes(&bitmap, 0);
+    let last = expected_bytes(&bitmap, 12);
+    assert_eq!(written, [plain.as_slice(), &plain, &last].concat());
+    assert_eq!(job.bytes_total, written.len() as u64);
+    assert_eq!(done.bytes_sent, job.bytes_total);
     let feeds = written.array_windows().filter(|w| **w == [0x51, 0x78, opcode::FEED]).count();
     assert_eq!(feeds, 2, "two 48-step A1 commands once, not per copy");
 }
@@ -763,13 +769,16 @@ async fn retry_creates_a_linked_new_job() {
     let mut h = start(vec![sc03h("SC03h-TEST", Sim { statuses: vec![0x02, 0x00], ..Sim::default() })], None);
     let printer = h.save_first_printer().await;
     let preview = h.preview("Retry").await;
+    let bitmap = h.service.preview_bitmap(&preview.snapshot_id).unwrap();
     let first = h.wait_terminal(&h.enqueue(&preview, &printer, "k", 12).id).await;
     assert_eq!(first.error.unwrap().code, ErrorCode::CoverOpen);
     let retry = h.service.retry_job(&first.id, "retry-1".into()).unwrap();
     assert_ne!(retry.id, first.id);
+    assert_eq!(retry.bytes_total, first.bytes_total);
     assert_eq!(retry.retry_of.as_deref(), Some(first.id.as_str()));
     let done = h.wait_terminal(&retry.id).await;
     assert_eq!(done.state, JobState::Completed, "{:?}", done.error);
+    assert_eq!(h.print_bytes_written(), expected_bytes(&bitmap, 12));
     assert_eq!(h.service.get_job(&first.id).unwrap().state, JobState::Failed, "terminal jobs are immutable");
 }
 
