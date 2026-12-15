@@ -459,6 +459,8 @@ pub(crate) fn apply(palette: Palette, cx: &mut App) {
         t.list_hover = p.hover;
         t.list_active = p.accent_soft;
         t.list_active_border = p.accent;
+        // Matched text in the command search, which defaults to blue.
+        t.list_highlight_foreground = p.accent_text;
         t.slider_bar = p.accent;
         t.slider_thumb = white;
         t.switch = p.ink_faint;

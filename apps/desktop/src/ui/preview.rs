@@ -3,12 +3,16 @@
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::scroll::ScrollableElement as _;
-use gpui_kit::component::spinner::Spinner;
+use gpui_kit::component::shimmer::ShimmerText;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
+use std::time::Instant;
+
 use gpui_kit::{
-    BoxShadow, Context, PathBuilder, Window, canvas, div, hsla, img, linear_color_stop, linear_gradient, point, px,
+    AnimationExt as _, App, BoxShadow, Context, CursorStyle, DispatchPhase, MouseButton, MouseDownEvent,
+    MouseMoveEvent, PathBuilder, PinchEvent, ScrollEvent, SpringAnimation, SpringConfig, SpringPlayback, SpringState,
+    Window, canvas, div, hsla, img, linear_color_stop, linear_gradient, point, px,
 };
 
 use super::motion::{self, Track};
@@ -18,12 +22,19 @@ use crate::app::NuPrint;
 use crate::assets::AppIcon;
 use crate::labels::*;
 use crate::state::View;
-use crate::theme::{Palette, SCALE, Tone, dp};
+use crate::theme::{CONTROL_TEXT, Palette, SCALE, Tone, dp};
 
 /// Blank paper either side of the print, in dots, and the space around the sheet on the desk.
 const MARGIN_DOTS: f32 = 16.;
 const DESK_SIDE: f32 = 52.;
 const PAPER_TOP: f32 = 22.;
+/// How far the desk zooms out and in, as dot sizes.
+const MIN_ZOOM: f32 = 0.25;
+const MAX_ZOOM: f32 = 6.;
+/// A little bounce as the desk settles on a new zoom.
+const ZOOM_SPRING: SpringConfig = SpringConfig::new(320., 30., 1.);
+/// A softer spring for the paper feeding out of the slot.
+const FEED_SPRING: SpringConfig = SpringConfig::new(110., 21., 1.);
 
 impl NuPrint {
     pub(super) fn render_preview(
@@ -34,15 +45,23 @@ impl NuPrint {
     ) -> impl IntoElement + use<> {
         let warnings = self.preview.as_ref().map(|pr| pr.result.warnings.clone()).unwrap_or_default();
         let entity = cx.entity().downgrade();
-        let zoom =
-            segmented("zoom", &["Actual size", "Fit width"], usize::from(self.zoom_fit), false, p, window, cx, {
-                move |index, _, cx| {
-                    let _ = entity.update(cx, |this, cx| {
-                        this.zoom_fit = index == 1;
-                        cx.notify();
-                    });
-                }
-            });
+        // Neither choice is raised at a zoom of your own.
+        let chosen = if self.zoom_fit {
+            1
+        } else if (self.zoom - 1.).abs() < 0.005 {
+            0
+        } else {
+            usize::MAX
+        };
+        let zoom = segmented("zoom", &["Actual size", "Fit width"], chosen, false, p, window, cx, {
+            move |index, _, cx| {
+                let _ = entity.update(cx, |this, cx| {
+                    this.zoom_fit = index == 1;
+                    this.zoom = 1.;
+                    cx.notify();
+                });
+            }
+        });
         // A short window keeps some desk visible and scrolls the card instead of squeezing the
         // desk away.
         let preview_card = card(p)
@@ -58,9 +77,25 @@ impl NuPrint {
                     .px(dp(16.))
                     .py(dp(8.))
                     .gap(dp(8.))
+                    // Narrow, the inspector is a sheet this button opens.
+                    .when(self.narrow.get(), |d| {
+                        d.child(
+                            Button::new("open-sheet").icon(app_icon(AppIcon::Receipt)).label("What to print").on_click(
+                                cx.listener(|this, _, _, cx| {
+                                    this.sheet_open = !this.sheet_open;
+                                    cx.notify();
+                                }),
+                            ),
+                        )
+                    })
                     .child(heading("Paper preview", p))
                     .when(self.rendering, |d| {
-                        d.child(Spinner::new().small().color(p.accent)).child(small("Rendering…", p))
+                        d.child(
+                            ShimmerText::new("Rendering…")
+                                .id("rendering")
+                                .text_color(p.ink_muted)
+                                .highlight_color(p.accent_text),
+                        )
                     })
                     .when_some(self.preview.as_ref().filter(|_| !self.rendering), |d, pr| {
                         let r = &pr.result;
@@ -77,7 +112,8 @@ impl NuPrint {
                     .child(
                         Button::new("save-png")
                             .icon(app_icon(AppIcon::Save))
-                            .label("Save as PNG")
+                            // Narrow, the sheet's button needs the room, so this keeps only its icon.
+                            .map(|b| if self.narrow.get() { b.tooltip("Save as PNG") } else { b.label("Save as PNG") })
                             .disabled(self.preview.is_none())
                             .on_click(cx.listener(|this, _, window, cx| this.save_png(window, cx))),
                     ),
@@ -93,7 +129,7 @@ impl NuPrint {
             })
             .child(self.render_desk(p, window, cx))
             .child(self.render_print_bar(p, window, cx));
-        div().id("preview-scroll").flex_1().min_w(px(0.)).h_full().overflow_y_scrollbar().child(preview_card)
+        div().id("preview-scroll").size_full().overflow_y_scrollbar().child(preview_card)
     }
 
     /// The receipt on the desk. Sizes are in printer dots times `dot`: one screen pixel at actual
@@ -111,6 +147,10 @@ impl NuPrint {
             .border_color(p.stroke)
             .child(motion::probe(&track, None));
         let Some(preview) = &self.preview else {
+            // The first render, or a new image or PDF opening: a receipt-shaped placeholder.
+            if self.rendering && !self.preview_error {
+                return desk.child(skeleton_receipt(p));
+            }
             let ink = if self.preview_error { p.bad_ink } else { p.ink_muted };
             return desk.child(
                 div()
@@ -130,7 +170,9 @@ impl NuPrint {
         let estimate = f32::from(window.viewport_size().width) - (INSPECTOR_WIDTH + 2. * PAGE_INSET + GAP + 4.) * SCALE;
         let view_w = track.read(cx).width().map(f32::from).unwrap_or(estimate).max(200.);
         let paper_dots = img_w + 2. * MARGIN_DOTS;
-        let dot = if self.zoom_fit { ((view_w - 2. * DESK_SIDE) / paper_dots).max(0.25) } else { 1. };
+        let fit = ((view_w - 2. * DESK_SIDE) / paper_dots).max(MIN_ZOOM);
+        self.desk_fit.set(fit);
+        let dot = self.spring_dot(if self.zoom_fit { fit } else { self.zoom }, window, cx);
         let paper_w = dot * paper_dots;
         let feed_dots = (feed_mm * preview.dots_per_mm).round();
         let flat_h = dot * (MARGIN_DOTS + img_h * copies + feed_dots);
@@ -222,18 +264,74 @@ impl NuPrint {
         .w(px(paper_w))
         .h(px(tooth + 0.5));
 
-        let scroller = div().id("desk").absolute().inset_0().overflow_scroll().child(
-            div()
-                .relative()
-                .w(px(content_w))
-                .h(px(content_h))
-                .when(self.rendering, |d| d.opacity(0.55))
-                .child(ruler)
-                .child(sheet)
-                .children(prints)
-                .children(marks)
-                .child(torn),
-        );
+        // While the job you sent prints, the paper feeds out of the slot as its bytes go: hidden in
+        // the printer at first, fully out once sent. A spring carries it between progress events.
+        let hidden = flat_h + tooth + 8.;
+        let feed_offset = self.feed_progress().map_or(0., |sent| -(1. - sent) * hidden);
+        let feed = SpringAnimation::new(FEED_SPRING).to(px(feed_offset)).playback(if cx.reduce_motion() {
+            SpringPlayback::Completed
+        } else {
+            SpringPlayback::Running
+        });
+        let paper = div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .w(px(content_w))
+            .h(px(content_h))
+            .child(sheet)
+            .children(prints)
+            .children(marks)
+            .child(torn)
+            .with_spring("paper-feed", feed, |paper, top| paper.top(top));
+
+        let scroller = div()
+            .id("desk")
+            .absolute()
+            .inset_0()
+            .overflow_scroll()
+            .track_scroll(&self.desk_scroll)
+            .cursor(if self.desk_pan.is_some() { CursorStyle::ClosedHand } else { CursorStyle::OpenHand })
+            // Drag the paper around; a double-click goes back to fitting it.
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, event: &MouseDownEvent, _, cx| {
+                    if event.click_count == 2 {
+                        this.zoom_fit = true;
+                        this.zoom = 1.;
+                    } else {
+                        this.desk_pan = Some((event.position, this.desk_scroll.offset()));
+                    }
+                    cx.notify();
+                }),
+            )
+            .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, _, cx| {
+                if let Some((start, offset)) = this.desk_pan {
+                    if event.pressed_button == Some(MouseButton::Left) {
+                        this.desk_scroll.set_offset(offset + (event.position - start));
+                    } else {
+                        this.desk_pan = None;
+                    }
+                    cx.notify();
+                }
+            }))
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| {
+                    this.desk_pan = None;
+                    cx.notify();
+                }),
+            )
+            .on_pinch(cx.listener(|this, event: &PinchEvent, _, cx| this.zoom_by(1. + event.delta, cx)))
+            .child(
+                div()
+                    .relative()
+                    .w(px(content_w))
+                    .h(px(content_h))
+                    .when(self.rendering, |d| d.opacity(0.55))
+                    .child(ruler)
+                    .child(paper),
+            );
 
         // The slot the paper comes out of; the desk above it hides paper scrolled up into the printer.
         let slot = div()
@@ -255,7 +353,116 @@ impl NuPrint {
                     .rounded(px(2.))
                     .bg(hsla(0., 0., 0., 0.55)),
             );
-        desk.child(scroller).child(div().absolute().top_0().left_0().right_0().h(px(10.)).bg(p.desk)).child(slot)
+        // Ctrl+wheel (Cmd+wheel on macOS) zooms. Caught on the way down, before the desk's own
+        // scrolling sees the wheel.
+        let entity = cx.entity().downgrade();
+        let wheel_zoom = canvas(
+            |_, _, _| (),
+            move |bounds, _, window, _| {
+                window.on_mouse_event(move |event: &ScrollEvent, phase, _, cx| {
+                    let zoom_key =
+                        if cfg!(target_os = "macos") { event.modifiers.platform } else { event.modifiers.control };
+                    if phase == DispatchPhase::Capture && zoom_key && bounds.contains(&event.position) {
+                        // About a tenth per wheel notch, however much a notch scrolls on this system.
+                        let pixels = f32::from(event.delta.pixel_delta(px(20.)).y);
+                        let factor = (pixels / 600.).exp().clamp(0.9, 1.1);
+                        let _ = entity.update(cx, |this, cx| this.zoom_by(factor, cx));
+                        cx.stop_propagation();
+                    }
+                });
+            },
+        )
+        .absolute()
+        .inset_0();
+        desk.child(scroller)
+            .child(div().absolute().top_0().left_0().right_0().h(px(10.)).bg(p.desk))
+            .child(slot)
+            .child(wheel_zoom)
+            .child(self.zoom_chip(p, cx))
+    }
+
+    /// A floating zoom control in the desk's corner: out, the zoom it is heading for, in.
+    fn zoom_chip(&self, p: &Palette, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let percent = (self.zoom_target() * 100.).round();
+        h_flex()
+            .absolute()
+            .right(dp(12.))
+            .bottom(dp(12.))
+            .p(dp(2.))
+            .gap(dp(2.))
+            .rounded(dp(6.))
+            .border_1()
+            .border_color(p.stroke)
+            .bg(p.dialog)
+            .shadow(vec![BoxShadow::new(px(0.), dp(4.), hsla(0., 0., 0., 0.18)).blur_radius(dp(12.))])
+            .child(
+                Button::new("zoom-out")
+                    .ghost()
+                    .small()
+                    .icon(app_icon(AppIcon::ZoomOut))
+                    .tooltip("Zoom out (Ctrl+scroll)")
+                    .on_click(cx.listener(|this, _, _, cx| this.zoom_by(1. / 1.25, cx))),
+            )
+            .child(
+                div()
+                    .id("zoom-percent")
+                    .min_w(dp(48.))
+                    .text_center()
+                    .text_size(CONTROL_TEXT)
+                    .text_color(p.ink)
+                    .child(format!("{percent:.0}%"))
+                    .tooltip(|window, cx| {
+                        Tooltip::new("Pinch or Ctrl+scroll to zoom, drag to move, double-click to fit")
+                            .build(window, cx)
+                    }),
+            )
+            .child(
+                Button::new("zoom-in")
+                    .ghost()
+                    .small()
+                    .icon(app_icon(AppIcon::ZoomIn))
+                    .tooltip("Zoom in (Ctrl+scroll)")
+                    .on_click(cx.listener(|this, _, _, cx| this.zoom_by(1.25, cx))),
+            )
+    }
+
+    /// How much of the job you sent has gone to the printer while it is under way, from 0 to 1.
+    fn feed_progress(&self) -> Option<f32> {
+        let id = self.tracked.as_deref()?;
+        self.jobs.iter().any(|j| j.id == id && !j.state.is_terminal()).then(|| self.paper_feed.sent(id))
+    }
+
+    /// The zoom the desk is heading for, as a dot size.
+    pub(crate) fn zoom_target(&self) -> f32 {
+        if self.zoom_fit { self.desk_fit.get() } else { self.zoom }
+    }
+
+    /// Zoom by `factor` from where the desk is heading, leaving Fit width.
+    fn zoom_by(&mut self, factor: f32, cx: &mut Context<Self>) {
+        self.zoom = (self.zoom_target() * factor).clamp(MIN_ZOOM, MAX_ZOOM);
+        self.zoom_fit = false;
+        cx.notify();
+    }
+
+    /// The dot size to draw this frame: a spring stepped toward `target`, asking for another frame
+    /// until it settles. Reduced motion jumps straight there.
+    fn spring_dot(&self, target: f32, window: &mut Window, cx: &App) -> f32 {
+        let now = Instant::now();
+        let (position, velocity) = match self.desk_dot.get() {
+            Some((position, velocity, last)) if !cx.reduce_motion() => {
+                let dt = now.duration_since(last).as_secs_f32().min(1. / 30.);
+                let state = ZOOM_SPRING.step(SpringState { position, velocity }, target, dt);
+                if ZOOM_SPRING.is_settled(state, target, 0.0005) {
+                    (target, 0.)
+                } else {
+                    window.request_animation_frame();
+                    (state.position, state.velocity)
+                }
+            }
+            _ => (target, 0.),
+        };
+        self.desk_dot.set(Some((position, velocity, now)));
+        position
     }
 
     fn render_print_bar(&self, p: &Palette, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {

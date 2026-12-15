@@ -72,15 +72,53 @@ impl NuPrint {
             ),
             Dialog::Inspect { title, result } => {
                 let mono = cx.theme().mono_font_family.clone();
+                let mut buttons = vec![close(cx)];
                 let content = match result {
                     None => muted("Connecting to read the device's services… This does not print anything.", p)
                         .into_any_element(),
-                    Some(Ok(text)) => code_box("inspect", 260., p, mono).child(text.clone()).into_any_element(),
+                    Some(Ok(view)) => {
+                        let text = crate::app::inspection_text(&view.inspection);
+                        buttons.insert(
+                            0,
+                            Button::new("copy-inspection")
+                                .label("Copy as text")
+                                .on_click(move |_, _, cx| {
+                                    cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(text.clone()))
+                                })
+                                .into_any_element(),
+                        );
+                        let inspection = &view.inspection;
+                        let models = if inspection.compatible.is_empty() {
+                            "None".to_owned()
+                        } else {
+                            inspection.compatible.iter().map(|m| m.display_name.clone()).collect::<Vec<_>>().join(", ")
+                        };
+                        v_flex()
+                            .gap(dp(12.))
+                            .child(muted("Hover over a service or characteristic to see what it is for.", p))
+                            .child(
+                                div()
+                                    .h(dp(280.))
+                                    .rounded(dp(4.))
+                                    .border_1()
+                                    .border_color(p.stroke)
+                                    .bg(p.field)
+                                    .p(dp(4.))
+                                    .text_size(dp(13.))
+                                    .child(super::gatt::gatt_tree(view, p)),
+                            )
+                            .child(fact_row("Write size", format!("{} bytes", inspection.max_write_len), None, p))
+                            .child(fact_row("Matching models", models, None, p))
+                            .children(
+                                inspection.rejected.iter().map(|r| fact_row("Rejected", r.clone(), None, p)),
+                            )
+                            .into_any_element()
+                    }
                     Some(Err(error)) => {
                         code_box("inspect", 260., p, mono).text_color(p.bad_ink).child(error.clone()).into_any_element()
                     }
                 };
-                (title.clone().into(), 680., vec![content], vec![close(cx)])
+                (title.clone().into(), 680., vec![content], buttons)
             }
             Dialog::Advanced(adv) => self.advanced_dialog(adv, p, cx),
         };

@@ -58,6 +58,7 @@ macro_rules! app_icons {
 app_icons! {
     Save => Save,
     Chevron => ChevronDown,
+    ChevronRight => ChevronRight,
     Search => BluetoothSearching,
     Refresh => RefreshCw,
     Printer => Printer,
@@ -84,6 +85,12 @@ app_icons! {
     Drop => FileUp,
     Alert => TriangleAlert,
     Receipt => Receipt,
+    Find => Search,
+    ZoomIn => ZoomIn,
+    ZoomOut => ZoomOut,
+    Stats => ChartColumn,
+    Tree => ListTree,
+    Onboard => Rocket,
 }
 
 /// The path of one of the drawings below, for `svg().path(..)`.

@@ -5,6 +5,7 @@
 use std::rc::Rc;
 
 use gpui_kit::component::input::{InputState, NumberInput};
+use gpui_kit::component::skeleton::Skeleton;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
@@ -341,6 +342,42 @@ pub(crate) fn segmented(
 /// the controls beside it.
 pub(crate) fn number_field(state: &Entity<InputState>) -> Div {
     h_flex().child(NumberInput::new(state))
+}
+
+/// A blank receipt with grey lines pulsing where the text will be, while a preview renders.
+pub(crate) fn skeleton_receipt(p: &Palette) -> Div {
+    let line = |width: f32| Skeleton::new().h(dp(12.)).w(gpui_kit::relative(width)).rounded(dp(3.));
+    div().size_full().flex().justify_center().pt(dp(24.)).child(
+        v_flex()
+            .w(dp(300.))
+            .p(dp(20.))
+            .gap(dp(14.))
+            .bg(p.paper)
+            .shadow(vec![gpui_kit::BoxShadow::new(px(0.), dp(2.), p.shadow).blur_radius(dp(10.))])
+            .child(line(0.7).h(dp(18.)))
+            .child(line(0.95))
+            .child(line(0.85))
+            .child(line(0.6))
+            .child(line(0.9))
+            .child(line(0.4)),
+    )
+}
+
+/// A row of grey shapes pulsing where a found printer will be listed.
+pub(crate) fn skeleton_row() -> Div {
+    h_flex()
+        .gap(dp(14.))
+        .px(dp(16.))
+        .py(dp(14.))
+        .child(Skeleton::new().size(dp(28.)).rounded(dp(6.)))
+        .child(
+            v_flex()
+                .flex_1()
+                .gap(dp(8.))
+                .child(Skeleton::new().h(dp(12.)).w(dp(160.)).rounded(dp(3.)))
+                .child(Skeleton::new().h(dp(10.)).w(dp(240.)).rounded(dp(3.)).secondary()),
+        )
+        .child(Skeleton::new().h(CONTROL).w(dp(72.)).rounded(dp(4.)).secondary())
 }
 
 /// A choice drawn as a pill with a colour dot (the accent choices).

@@ -13,12 +13,18 @@ use std::time::Instant;
 
 use gpui_kit::base::{ReduceMotionPreference, set_reduce_motion_preference};
 use gpui_kit::component::IndexPath;
+use gpui_kit::component::Sizable as _;
+use gpui_kit::component::WindowExt as _;
+use gpui_kit::component::button::Button;
+use gpui_kit::component::command::CommandState;
 use gpui_kit::component::input::{InputEvent, InputState, TextareaState};
+use gpui_kit::component::notification::{Notification, NotificationType};
+use gpui_kit::component::resizable::ResizableState;
 use gpui_kit::component::select::{SelectEvent, SelectState};
 use gpui_kit::component::slider::{SliderEvent, SliderState};
 use gpui_kit::{
-    App, AppContext as _, Context, Entity, FocusHandle, Image, ImageFormat, RenderImage, SharedString, Subscription,
-    Window, WindowBounds,
+    App, AppContext as _, Context, Entity, FocusHandle, Image, ImageFormat, Pixels, Point, RenderImage, ScrollHandle,
+    SharedString, Subscription, Window, WindowBounds,
 };
 use nuprint_core::api::*;
 use nuprint_core::{AppError, AppService, ErrorCode};
@@ -28,6 +34,7 @@ use crate::assets::ICON_CHOICES;
 use crate::state::*;
 use crate::theme::{self, Mode, Palette, Tone};
 
+pub(crate) use printers::inspection_text;
 pub(crate) use source::SIZE_PRESETS;
 
 const DEFAULT_TEXT: &str = "Hello from NuPrint!\n\nYour printer is ready.";
@@ -66,6 +73,22 @@ pub(crate) struct NuPrint {
     pub(crate) dialog_error: String,
     pub(crate) menu_open: bool,
     pub(crate) status: Option<Status>,
+    /// The command palette while it is open.
+    pub(crate) palette: Option<Entity<CommandState>>,
+    /// The Print page's split between the inspector and the preview.
+    pub(crate) print_split: Entity<ResizableState>,
+    /// Whether the Print page was last laid out narrow, with the inspector as a sheet.
+    pub(crate) narrow: std::rc::Rc<std::cell::Cell<bool>>,
+    pub(crate) sheet_open: bool,
+    /// Each found printer's recent signal samples in dBm, oldest first, while finding printers.
+    pub(crate) signal: HashMap<String, VecDeque<f64>>,
+    pub(crate) log_scroll: gpui_kit::UniformListScrollHandle,
+    /// How far the job you sent has got, for the paper feeding out of the preview.
+    pub(crate) paper_feed: Feed,
+    /// The first-run guide's step while it is open.
+    pub(crate) onboarding: Option<usize>,
+    /// The guide has opened by itself in this run, so it does not again.
+    pub(crate) onboarding_offered: bool,
 
     // ---- printers
     pub(crate) profiles: Vec<ProfileSummary>,
@@ -110,6 +133,16 @@ pub(crate) struct NuPrint {
     pub(crate) preview_error: bool,
     pub(crate) rendering: bool,
     pub(crate) zoom_fit: bool,
+    /// Dot size when not fitting: 1 is actual size; pinch and Ctrl+wheel change it.
+    pub(crate) zoom: f32,
+    /// The desk's dot size as drawn, its speed and when it was last stepped: a spring that follows
+    /// the zoom.
+    pub(crate) desk_dot: std::cell::Cell<Option<(f32, f32, Instant)>>,
+    /// The dot size that fits the paper to the desk, from the last layout.
+    pub(crate) desk_fit: std::cell::Cell<f32>,
+    pub(crate) desk_scroll: ScrollHandle,
+    /// Where a drag on the desk started and the scroll offset then.
+    pub(crate) desk_pan: Option<(Point<Pixels>, Point<Pixels>)>,
     req_seq: u64,
     generation: u64,
 
@@ -127,6 +160,8 @@ pub(crate) struct NuPrint {
     pub(crate) fault: String,
     /// The job you last sent; the status bar follows it.
     pub(crate) tracked: Option<String>,
+    /// While the queue and its thumbnails are being read.
+    pub(crate) jobs_loading: bool,
     jobs_seq: u64,
 
     // ---- diagnostics
@@ -251,6 +286,15 @@ impl NuPrint {
             dialog_error: String::new(),
             menu_open: false,
             status: None,
+            palette: None,
+            print_split: cx.new(|_| ResizableState::default()),
+            narrow: std::rc::Rc::new(std::cell::Cell::new(false)),
+            sheet_open: false,
+            signal: HashMap::new(),
+            log_scroll: gpui_kit::UniformListScrollHandle::new(),
+            paper_feed: Feed::default(),
+            onboarding: None,
+            onboarding_offered: false,
             profiles,
             printers: Vec::new(),
             selected: None,
@@ -287,6 +331,11 @@ impl NuPrint {
             preview_error: false,
             rendering: false,
             zoom_fit: false,
+            zoom: 1.,
+            desk_dot: std::cell::Cell::new(None),
+            desk_fit: std::cell::Cell::new(1.),
+            desk_scroll: ScrollHandle::new(),
+            desk_pan: None,
             req_seq: 0,
             generation: 0,
             density: Density::Normal,
@@ -299,6 +348,7 @@ impl NuPrint {
             held: false,
             fault: String::new(),
             tracked: None,
+            jobs_loading: false,
             jobs_seq: 0,
             logs,
             include_ids: false,
@@ -438,9 +488,16 @@ impl NuPrint {
     }
 
     /// Escape: the topmost overlay closes.
-    pub(crate) fn close_overlay(&mut self, cx: &mut Context<Self>) {
-        if self.dialog.is_some() {
+    pub(crate) fn close_overlay(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.palette.is_some() {
+            self.close_palette(window, cx);
+        } else if self.sheet_open {
+            self.sheet_open = false;
+            cx.notify();
+        } else if self.dialog.is_some() {
             self.close_dialog(cx);
+        } else if self.onboarding.is_some() {
+            self.close_onboarding(cx);
         } else if self.menu_open {
             self.menu_open = false;
             cx.notify();
@@ -560,6 +617,10 @@ impl NuPrint {
                         Some(("View queue", View::Queue)),
                         cx,
                     );
+                    self.toast_job(&job, window, cx);
+                }
+                if self.tracked.as_deref() == Some(job.id.as_str()) {
+                    self.paper_feed.observe(&job.id, job.bytes_sent, job.bytes_total);
                 }
                 match self.jobs.iter_mut().find(|j| j.id == job.id) {
                     Some(existing) => *existing = job,
@@ -569,10 +630,15 @@ impl NuPrint {
             }
             AppEvent::JobRemoved { .. } => self.refresh_jobs(window, cx),
             AppEvent::QueueFault { fault, .. } => {
+                let toast = Notification::error(fault.message.clone()).title("The queue stopped");
+                window.push_notification(self.with_queue_button(toast, "View queue", None, cx), cx);
                 self.notify_status(fault.message, Tone::Bad, Some(("View queue", View::Queue)), cx);
                 self.refresh_jobs(window, cx);
             }
             AppEvent::JobProgress { job_id, bytes_sent, bytes_total, .. } => {
+                if self.tracked.as_deref() == Some(job_id.as_str()) {
+                    self.paper_feed.observe(&job_id, bytes_sent, bytes_total);
+                }
                 if let Some(job) = self.jobs.iter_mut().find(|j| j.id == job_id) {
                     job.bytes_sent = bytes_sent;
                     job.bytes_total = bytes_total;
@@ -583,7 +649,59 @@ impl NuPrint {
         }
         cx.notify();
     }
+
+    /// A toast for the job you sent once it has finished, one per job: green when it printed, red
+    /// when it failed, amber when the paper needs checking. A failed job that can be sent again
+    /// offers Print again; the others open the queue.
+    fn toast_job(&self, job: &JobSummary, window: &mut Window, cx: &mut Context<Self>) {
+        let kind = match job.state {
+            JobState::Completed => NotificationType::Success,
+            JobState::Failed => NotificationType::Error,
+            JobState::Cancelled => NotificationType::Info,
+            _ => NotificationType::Warning,
+        };
+        let toast = Notification::new()
+            .id1::<JobToast>(job.id.clone())
+            .with_type(kind)
+            .title(job.title.clone())
+            .message(job.state_text.clone());
+        let retry = (job.state == JobState::Failed && job.content_retained).then(|| job.id.clone());
+        let toast = if job.state == JobState::Completed {
+            toast
+        } else if retry.is_some() {
+            self.with_queue_button(toast, "Print again", retry, cx)
+        } else {
+            self.with_queue_button(toast, "View queue", None, cx)
+        };
+        window.push_notification(toast, cx);
+    }
+
+    /// Give a toast a button that opens the queue, or sends job `retry` again.
+    fn with_queue_button(
+        &self,
+        toast: Notification,
+        label: &'static str,
+        retry: Option<String>,
+        cx: &mut Context<Self>,
+    ) -> Notification {
+        let entity = cx.entity().downgrade();
+        toast.action(move |_, _, cx| {
+            let entity = entity.clone();
+            let retry = retry.clone();
+            Button::new("toast-action").small().label(label).on_click(cx.listener(move |note, _, window, cx| {
+                let retry = retry.clone();
+                let _ = entity.update(cx, |this, cx| match retry {
+                    Some(id) => this.retry_job(&id, cx),
+                    None => this.show_view(View::Queue, window, cx),
+                });
+                note.dismiss(window, cx);
+            }))
+        })
+    }
 }
+
+/// The key of a job's toast, so a newer outcome replaces it.
+struct JobToast;
 
 /// "NuPrint", or "NuPrint (N)" for a further copy, whose data folder is `window-N`.
 fn window_title(data_dir: &std::path::Path) -> SharedString {

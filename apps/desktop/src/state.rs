@@ -3,6 +3,7 @@
 use std::collections::VecDeque;
 
 use gpui_kit::component::input::{InputState, TextareaState};
+use gpui_kit::component::tree::TreeState;
 use gpui_kit::{Entity, Subscription};
 use nuprint_core::api::*;
 use serde::{Deserialize, Serialize};
@@ -26,6 +27,8 @@ pub(crate) struct Prefs {
     pub(crate) on_top: bool,
     /// Where the window was when it last closed.
     pub(crate) window: Option<SavedWindow>,
+    /// The first-run guide was finished or skipped, so it does not open by itself.
+    pub(crate) onboarded: bool,
 }
 
 impl Default for Prefs {
@@ -38,6 +41,7 @@ impl Default for Prefs {
             motion: 0,
             on_top: false,
             window: None,
+            onboarded: false,
         }
     }
 }
@@ -96,6 +100,7 @@ impl View {
 pub(crate) enum Section {
     Appearance,
     Updates,
+    Stats,
     Diagnostics,
 }
 
@@ -158,8 +163,14 @@ pub(crate) enum Dialog {
     Save(SaveDialog),
     Remove { printer: String, name: String },
     Clear,
-    Inspect { title: String, result: Option<Result<String, String>> },
+    Inspect { title: String, result: Option<Result<Inspected, String>> },
     Advanced(Box<AdvancedDialog>),
+}
+
+/// A read-only inspection and the tree that shows its services.
+pub(crate) struct Inspected {
+    pub(crate) inspection: DeviceInspection,
+    pub(crate) tree: Entity<TreeState>,
 }
 
 pub(crate) struct SaveDialog {
@@ -201,9 +212,61 @@ pub(crate) fn add_log(log: &mut VecDeque<LogLine>, line: LogLine, max: usize) {
     }
 }
 
+/// How much of the job you sent has gone to the printer, for the paper feeding out of the
+/// preview's slot. Progress events carry the running count, but the job's saved record is
+/// updated only after each copy's data, and a phase change, such as waiting for the printer
+/// after sending or between copies, carries that older count. So for one job the feed only
+/// moves forward; another job starts its own.
+#[derive(Default)]
+pub(crate) struct Feed {
+    job: String,
+    sent: f32,
+}
+
+impl Feed {
+    pub(crate) fn observe(&mut self, job_id: &str, bytes_sent: u64, bytes_total: u64) {
+        let fraction = crate::labels::sent_fraction(bytes_sent, bytes_total);
+        if self.job == job_id {
+            self.sent = self.sent.max(fraction);
+        } else {
+            job_id.clone_into(&mut self.job);
+            self.sent = fraction;
+        }
+    }
+
+    /// The share of `job_id`'s data sent so far, from 0 to 1.
+    pub(crate) fn sent(&self, job_id: &str) -> f32 {
+        if self.job == job_id { self.sent } else { 0. }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_feed_holds_while_the_printer_gets_ready_between_copies() {
+        let mut feed = Feed::default();
+        // Two copies of 100 bytes each. Each step is (event's bytes sent, expected feed).
+        let steps = [
+            (0, 0.),     // Connecting, saved record
+            (50, 0.25),  // progress, copy 1
+            (100, 0.5),  // progress, copy 1 sent
+            (0, 0.5),    // waiting for ready: the saved record still says 0
+            (100, 0.5),  // sending copy 2: saved after copy 1
+            (150, 0.75), // progress, copy 2
+            (200, 1.),   // progress, all sent
+            (100, 1.),   // waiting for ready: saved after copy 1 only
+        ];
+        for (sent, expected) in steps {
+            feed.observe("job-1", sent, 200);
+            assert_eq!(feed.sent("job-1"), expected, "after an event with {sent} bytes sent");
+        }
+        // The next job starts from its own progress.
+        feed.observe("job-2", 0, 300);
+        assert_eq!(feed.sent("job-2"), 0.);
+        assert_eq!(feed.sent("job-1"), 0.);
+    }
 
     fn line(seq: u64) -> LogLine {
         LogLine { seq, at_ms: 0, level: LogLevel::Info, message: format!("line {seq}") }

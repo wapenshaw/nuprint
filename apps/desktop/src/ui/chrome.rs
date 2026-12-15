@@ -438,6 +438,7 @@ impl NuPrint {
             .child(tabs)
             // The rest of the row drags the window.
             .child(div().flex_1().h_full().when(cfg!(windows), |d| d.window_control_area(WindowControlArea::Drag)))
+            .child(self.palette_trigger(p, window, cx))
     }
 
     // ---------------------------------------------------------------- status bar

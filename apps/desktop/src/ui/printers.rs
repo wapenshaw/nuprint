@@ -4,6 +4,7 @@
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::scroll::ScrollableElement as _;
+use gpui_kit::component::shimmer::ShimmerText;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
@@ -135,13 +136,22 @@ impl NuPrint {
                     .when(scanning, |d| {
                         d.child(
                             card(p)
-                                .flex_row()
-                                .items_center()
-                                .gap(dp(12.))
-                                .px(dp(16.))
-                                .h(dp(48.))
-                                .child(Spinner::new().color(p.accent))
-                                .child(body("Looking for printers nearby…", p)),
+                                .child(
+                                    h_flex()
+                                        .gap(dp(12.))
+                                        .px(dp(16.))
+                                        .h(dp(48.))
+                                        .child(Spinner::new().color(p.accent))
+                                        .child(
+                                            ShimmerText::new("Looking for printers nearby…")
+                                                .id("scanning")
+                                                .highlight_color(p.accent_text),
+                                        ),
+                                )
+                                // Until the first printer answers, rows pulse where it will appear.
+                                .when(devices.is_empty(), |c| {
+                                    c.child(separator(p)).child(skeleton_row()).child(skeleton_row())
+                                }),
                         )
                     })
                     .when(!self.scan_error.is_empty(), |d| {
@@ -232,10 +242,11 @@ impl NuPrint {
                         })
                         .when(checking, |d| {
                             d.child(
-                                h_flex()
-                                    .gap(dp(8.))
-                                    .child(Spinner::new().small().color(p.accent))
-                                    .child(body("Checking the connection… This does not print anything.", p)),
+                                h_flex().gap(dp(8.)).child(Spinner::new().small().color(p.accent)).child(
+                                    ShimmerText::new("Checking the connection… This does not print anything.")
+                                        .id(("checking", key))
+                                        .highlight_color(p.accent_text),
+                                ),
                             )
                         })
                         .when_some(check.filter(|c| !c.error.is_empty() && !checking), |d, c| {
@@ -279,7 +290,13 @@ impl NuPrint {
         )
     }
 
-    fn device_row(&self, index: usize, device: &DiscoveredPrinter, p: &Palette, cx: &mut Context<Self>) -> Div {
+    pub(super) fn device_row(
+        &self,
+        index: usize,
+        device: &DiscoveredPrinter,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let candidate = device.candidates.first();
         let meta = format!(
             "{} · {}",
@@ -311,8 +328,10 @@ impl NuPrint {
                     )
                     .child(small(meta, p)),
             )
+            .children(self.signal_sparkline(&device.discovery_id, p))
             .child(
                 Button::new(("inspect", index))
+                    .icon(app_icon(AppIcon::Tree))
                     .label("Inspect")
                     .on_click(cx.listener(move |this, _, window, cx| this.ask_inspect(&inspect_id, window, cx))),
             )

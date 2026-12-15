@@ -5,10 +5,12 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::switch::Switch;
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnimationExt as _, AnyElement, Context, Div, FontWeight, ObjectFit, Role, SharedString, Window, div, img, px,
+    uniform_list,
 };
 
 use super::motion::{self, Track};
@@ -20,13 +22,47 @@ use crate::labels::*;
 use crate::state::*;
 use crate::theme::{ACCENT_NAMES, Mode, Palette, Tone, dp};
 
-const SECTIONS: [(Section, &str, AppIcon); 3] = [
+const SECTIONS: [(Section, &str, AppIcon); 4] = [
     (Section::Appearance, "Appearance", AppIcon::Palette),
     (Section::Updates, "Updates", AppIcon::Update),
+    (Section::Stats, "Statistics", AppIcon::Stats),
     (Section::Diagnostics, "Diagnostics", AppIcon::Pulse),
 ];
 
 const RAIL_WIDTH: f32 = 240.;
+/// Every activity log row is this tall, so the list can place rows it has not built.
+const LOG_ROW: f32 = 24.;
+
+/// The activity log's three columns.
+fn log_columns(time: Div, level: Div, message: impl IntoElement) -> Div {
+    h_flex()
+        .w_full()
+        .px(dp(10.))
+        .gap(dp(12.))
+        .child(time.w(dp(76.)).flex_none())
+        .child(level.w(dp(48.)).flex_none())
+        .child(div().flex_1().min_w(px(0.)).child(message))
+}
+
+/// One log line; a message too long for its column shows whole in a tooltip.
+fn log_row(ix: usize, line: &nuprint_core::api::LogLine, p: &Palette) -> impl IntoElement + use<> {
+    let (level, tone) = level_label(line.level);
+    let message: SharedString = line.message.clone().into();
+    log_columns(
+        div().text_color(p.ink_faint).child(time_of_day(line.at_ms)),
+        div().font_weight(FontWeight::BOLD).text_color(p.tone_ink(tone)).child(level),
+        div()
+            .id(("log-message", ix))
+            .w_full()
+            .truncate()
+            .text_color(p.ink)
+            .child(message.clone())
+            .tooltip(move |window, cx| Tooltip::new(message.clone()).build(window, cx)),
+    )
+    .h(dp(LOG_ROW))
+    .when(ix % 2 == 1, |row| row.bg(p.hover))
+}
+
 /// Setting cards keep a reading width in a wide window.
 const SECTION_WIDTH: f32 = 860.;
 
@@ -90,6 +126,7 @@ impl NuPrint {
         let content: AnyElement = match section {
             Section::Appearance => self.appearance_section(p, window, cx).into_any_element(),
             Section::Updates => self.updates_section(p, cx).into_any_element(),
+            Section::Stats => self.stats_section(p).into_any_element(),
             Section::Diagnostics => self.diagnostics_section(p, cx).into_any_element(),
         };
         h_flex().size_full().items_start().gap(dp(GAP + 8.)).pl(dp(PAGE_INSET - 4.)).child(rail.pt(dp(4.))).child(
@@ -358,26 +395,46 @@ impl NuPrint {
         let facts = |rows: Vec<(&str, String, bool)>| {
             rows.into_iter().map(|(k, v, is_mono)| fact_row(k, v, is_mono.then(|| mono.clone()), p)).collect::<Vec<_>>()
         };
-        let logs: Vec<Div> = self
-            .logs
-            .iter()
-            .map(|line| {
-                let (level, tone) = level_label(line.level);
-                h_flex()
-                    .items_start()
-                    .gap(dp(8.))
-                    .child(div().flex_none().text_color(p.ink_faint).child(time_of_day(line.at_ms)))
-                    .child(
-                        div()
-                            .w(dp(44.))
-                            .flex_none()
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(p.tone_ink(tone))
-                            .child(level),
-                    )
-                    .child(div().flex_1().min_w(px(0.)).child(line.message.clone()))
-            })
-            .collect();
+        // Only the rows in view are built, however long the log grows.
+        let p2 = *p;
+        let rows = uniform_list(
+            "activity-log",
+            self.logs.len(),
+            cx.processor(move |this, range: std::ops::Range<usize>, _, _| {
+                range.filter_map(|ix| this.logs.get(ix).map(|line| log_row(ix, line, &p2))).collect::<Vec<_>>()
+            }),
+        )
+        .track_scroll(&self.log_scroll)
+        .size_full();
+        let log_table = v_flex()
+            .w_full()
+            .h(dp(260.))
+            .rounded(dp(4.))
+            .border_1()
+            .border_color(p.stroke)
+            .bg(p.field)
+            .overflow_hidden()
+            .font_family(mono.clone())
+            .text_size(dp(12.))
+            .child(
+                log_columns(div().child("Time (UTC)"), div().child("Level"), "Message")
+                    .py(dp(6.))
+                    .border_b_1()
+                    .border_color(p.stroke)
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(p.ink_muted),
+            )
+            .child(if self.logs.is_empty() {
+                div().p(dp(10.)).child(muted("Nothing logged yet.", p)).into_any_element()
+            } else {
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_h(px(0.))
+                    .child(rows)
+                    .vertical_scrollbar(&self.log_scroll)
+                    .into_any_element()
+            });
         v_flex()
             .gap(dp(GAP))
             .child(panel(Some("This app".into()), p).children(facts(app_facts.to_vec())))
@@ -392,11 +449,8 @@ impl NuPrint {
                     .children(facts(check_facts)),
             )
             .child(
-                panel(Some("Activity log".into()), p).child(
-                    code_box("activity-log", 200., p, mono.clone())
-                        .when(logs.is_empty(), |d| d.child(muted("Nothing logged yet.", p)))
-                        .child(v_flex().gap(dp(2.)).children(logs)),
-                ),
+                panel(Some(format!("Activity log · {}", plural(self.logs.len(), "line", "lines")).into()), p)
+                    .child(log_table),
             )
             .child(
                 panel(Some("Share a report".into()), p)
