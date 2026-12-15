@@ -14,6 +14,7 @@
   <img src="https://img.shields.io/badge/Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-555" alt="Windows, macOS and Linux">
   <a href="https://github.com/wapenshaw/nuprint/actions/workflows/ci.yml"><img src="https://github.com/wapenshaw/nuprint/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT License"></a>
+  <a href="https://opensourcealternative.dev/"><img src="https://opensourcealternative.dev/badges/listed.svg" alt="Listed on Open Source Alternative"></a>
 </p>
 
 <p align="center">
