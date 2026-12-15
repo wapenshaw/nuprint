@@ -28,16 +28,8 @@ fn blank(gray: &GrayImage) -> MonoBitmap {
 }
 
 fn threshold(gray: &GrayImage) -> MonoBitmap {
-    let mut bitmap = blank(gray);
-    let width = gray.width() as usize;
-    for (y, row) in gray.as_raw().chunks_exact(width).enumerate() {
-        for (x, &value) in row.iter().enumerate() {
-            if value < THRESHOLD {
-                bitmap.set(x as u32, y as u32, true);
-            }
-        }
-    }
-    bitmap
+    MonoBitmap::from_fn(gray.width(), gray.height(), |x, y| gray.get_pixel(x, y).0[0] < THRESHOLD)
+        .expect("grey image is non-empty and within the bitmap cap")
 }
 
 /// Floyd-Steinberg with integer arithmetic, left-to-right on every row: fully deterministic.

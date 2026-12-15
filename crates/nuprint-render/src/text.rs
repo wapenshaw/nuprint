@@ -71,7 +71,7 @@ fn validate(params: &TextParams, target: &RenderTarget) -> Result<(), RenderErro
     if params.text.trim().is_empty() {
         return Err(RenderError::EmptyText);
     }
-    if params.text.chars().count() > MAX_TEXT_CHARS {
+    if params.text.chars().nth(MAX_TEXT_CHARS).is_some() {
         return Err(RenderError::InvalidParam("Text is too long; split it into smaller prints".into()));
     }
     if !(12..=96).contains(&params.size_px) {
@@ -87,26 +87,6 @@ fn validate(params: &TextParams, target: &RenderTarget) -> Result<(), RenderErro
         )));
     }
     Ok(())
-}
-
-/// A paragraph's text and style after heading/tab handling.
-struct Paragraph {
-    text: String,
-    size: f32,
-    bold: bool,
-}
-
-fn paragraphs(params: &TextParams) -> Vec<Paragraph> {
-    let normalized = params.text.replace("\r\n", "\n").replace('\r', "\n").replace('\t', "    ");
-    normalized
-        .split('\n')
-        .map(|line| match line.strip_prefix("# ").filter(|_| params.headings) {
-            Some(heading) => {
-                Paragraph { text: heading.to_string(), size: f32::from(params.size_px) * HEADING_SCALE, bold: true }
-            }
-            None => Paragraph { text: line.to_string(), size: f32::from(params.size_px), bold: params.bold },
-        })
-        .collect()
 }
 
 fn is_invisible(c: char) -> bool {
@@ -148,37 +128,28 @@ pub fn render_text(params: &TextParams, target: &RenderTarget) -> Result<RenderO
         TextAlign::Center => Align::Center,
         TextAlign::Right => Align::Right,
     };
-    let paragraphs = paragraphs(params);
+    let size = f32::from(params.size_px);
     let base = Attrs::new().family(Family::Name(family_name));
-    let body_metrics = Metrics::new(f32::from(params.size_px), f32::from(params.size_px) * params.line_spacing);
-
-    let mut guard = engine();
-    let TextEngine { fonts, swash } = &mut *guard;
-
-    let last = paragraphs.len() - 1;
-    let pieces: Vec<(String, Attrs)> = paragraphs
-        .iter()
-        .enumerate()
-        .map(|(index, paragraph)| {
-            let mut text = paragraph.text.clone();
-            if index != last {
-                text.push('\n');
-            }
-            let weight = if paragraph.bold { Weight::BOLD } else { Weight::NORMAL };
-            let metrics = Metrics::new(paragraph.size, paragraph.size * params.line_spacing);
-            (text, base.clone().weight(weight).metrics(metrics))
-        })
-        .collect();
+    let body_metrics = Metrics::new(size, size * params.line_spacing);
+    let normalized = params.text.replace("\r\n", "\n").replace('\r', "\n").replace('\t', "    ");
+    // Keep each newline in its styled span, including the empty line after a final newline.
+    let lines = normalized.split_inclusive('\n').chain(normalized.ends_with('\n').then_some(""));
+    let pieces = lines.map(|line| {
+        let (text, size, bold) = match line.strip_prefix("# ").filter(|_| params.headings) {
+            Some(heading) => (heading, size * HEADING_SCALE, true),
+            None => (line, size, params.bold),
+        };
+        let weight = if bold { Weight::BOLD } else { Weight::NORMAL };
+        let metrics = Metrics::new(size, size * params.line_spacing);
+        (text, base.clone().weight(weight).metrics(metrics))
+    });
 
     let mut buffer = Buffer::new_empty(body_metrics);
     buffer.set_wrap(Wrap::WordOrGlyph);
     buffer.set_size(Some(line_width), None);
-    buffer.set_rich_text(
-        pieces.iter().map(|(text, attrs)| (text.as_str(), attrs.clone())),
-        &base,
-        Shaping::Advanced,
-        Some(align),
-    );
+    buffer.set_rich_text(pieces, &base, Shaping::Advanced, Some(align));
+    let mut guard = engine();
+    let TextEngine { fonts, swash } = &mut *guard;
     buffer.shape_until_scroll(fonts, false);
 
     let mut content_height = 0.0f32;
