@@ -5,6 +5,28 @@ do not edit it by hand. Versions follow semver and match the workspace
 `version` in `Cargo.toml`, `apps/desktop/package.json` and
 `apps/desktop/src-tauri/tauri.conf.json`.
 
+## [1.6.0](https://github.com/wapenshaw/nuprint/compare/v1.5.0...v1.6.0) (2026-12-15)
+
+
+### Features
+
+* **desktop:** adopt fluent design with tabbed pages ([9baaff7](https://github.com/wapenshaw/nuprint/commit/9baaff70f4bdcf2b5a2ba7ffab33f072d700ae5c))
+* **desktop:** showcase gpui and gpui-component features ([9ae62f6](https://github.com/wapenshaw/nuprint/commit/9ae62f62183d8ced096b8f77c48635024bf05989))
+
+
+### Performance
+
+* **core:** reuse print plans across copies and on retry ([a8b0967](https://github.com/wapenshaw/nuprint/commit/a8b0967f3db0adb00d8a9506cbf2eb003a38223b))
+* **desktop:** coalesce queue refreshes and scale previews in place ([5afda86](https://github.com/wapenshaw/nuprint/commit/5afda86515adf06df9ee206e088021c12f655a51))
+* **protocol:** build frames in place and decode without shifting ([3a396fe](https://github.com/wapenshaw/nuprint/commit/3a396fec392f9609512256eaad4ebace4baa01a1))
+* **render:** avoid text copies and per-dot bitmap writes ([dc329d1](https://github.com/wapenshaw/nuprint/commit/dc329d1befea85ef6d274876d20838419635b638))
+
+
+### Refactoring
+
+* **cli:** look up the profile list once per command ([2d6657b](https://github.com/wapenshaw/nuprint/commit/2d6657b2b645bf1c4826cac3fbb4980c2a5cfa32))
+* **core:** drop needless clones in previews, scans and profiles ([62c1c67](https://github.com/wapenshaw/nuprint/commit/62c1c675f85335b7b848dada2b89e386f7c25f08))
+
 ## [1.5.0](https://github.com/wapenshaw/nuprint/compare/v1.4.0...v1.5.0) (2026-12-14)
 
 
