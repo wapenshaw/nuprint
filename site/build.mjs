@@ -231,7 +231,8 @@ for (const entry of await readdir(dist)) {
 
 // The app's icon and screenshots come from the release tag, like the guide, so a merge
 // that changes them waits for the release that ships it. Releases from before the app
-// moved to GPUI have the icons under apps/tauri instead of apps/desktop.
+// moved to GPUI have the icons under apps/tauri instead of apps/desktop, and releases
+// up to 1.5.0 have the picture and appearance screenshots under their dark-mode names.
 const atTagFirst = (tag, paths) => {
   for (const path of paths.slice(0, -1)) {
     try {
@@ -247,14 +248,32 @@ const appFiles = new Map(
     "icon.svg": ["apps/desktop/icons/choices/cube.svg", "apps/tauri/src/assets/app-icons/cube.svg"],
     "apple-touch-icon.png": ["apps/desktop/icons/128x128@2x.png", "apps/tauri/src-tauri/icons/128x128@2x.png"],
     "images/app-text.png": "docs/images/app-text.png",
-    "images/app-picture-dark.png": "docs/images/app-picture-dark.png",
+    "images/app-picture.png": ["docs/images/app-picture.png", "docs/images/app-picture-dark.png"],
     "images/settings-printers.png": "docs/images/settings-printers.png",
-    "images/settings-appearance-dark.png": "docs/images/settings-appearance-dark.png",
+    "images/settings-appearance.png": [
+      "docs/images/settings-appearance.png",
+      "docs/images/settings-appearance-dark.png",
+    ],
   }).map(([to, from]) => [to, atTagFirst(tag, [from].flat())]),
 );
 
+// Screenshots of features newer than some releases. A release without one leaves its
+// card out of the home page rather than failing the build.
+const unshipped = [];
+for (const name of ["setup-guide.png", "command-palette.png", "inspect-printer.png", "settings-statistics.png"]) {
+  try {
+    appFiles.set(`images/${name}`, atTag(tag, `docs/images/${name}`));
+  } catch {
+    unshipped.push(name);
+  }
+}
+
 for (const page of ["index", "guide", "printers", "windows", "macos", "linux", "changelog", "privacy", "404"]) {
   let html = fill(await readFile(site(`src/${page}.html`), "utf8"), values);
+  for (const name of unshipped) {
+    const card = new RegExp(`<article class="shot[^"]*">\\s*<div class="shot-stage"><img src="/images/${name.replace(/\./g, "\\.")}"[\\s\\S]*?</article>\\s*`);
+    html = html.replace(card, "");
+  }
   // Sizes the screenshots, as renderGuide does, so the page doesn't jump as they load.
   for (const [to, png] of appFiles) {
     if (!to.startsWith("images/")) continue;
