@@ -65,7 +65,7 @@ Complete the IARC questionnaire as a **utility** app. NuPrint has no violence, s
 - Publishing hold: publish as soon as it passes certification, unless a date is wanted.
 - **Notes for certification**:
 
-  > NuPrint prints to small Bluetooth LE thermal printers (the SC03h). Without a printer, a tester can still use everything else: write a note or open a picture or PDF on the left, see the exact paper preview on the right, and save it with "as PNG" above the preview. Settings → Printers → Find printers scans for printers and lists none if there are none nearby. No account or sign-in is needed.
+  > NuPrint prints to small Bluetooth LE thermal printers (the SC03h). Without a printer, a tester can still use everything else: write a note or open a picture or PDF on the left, see the exact paper preview on the right, and save it with "Save as PNG" above the preview. Printers → Find printers scans for printers and lists none if there are none nearby. No account or sign-in is needed.
 
 - **Restricted capabilities**: the package declares `runFullTrust`. Justification:
 
@@ -123,7 +123,7 @@ Complete the IARC questionnaire as a **utility** app. NuPrint has no violence, s
 
 **Trailer:** the launch video, https://youtu.be/3epwBCVY-1Y, as MP4 (H.264 High, 1920 × 1080, 30 fps, AAC-LC 48 kHz) with a 1920 × 1080 PNG thumbnail. The Store plays it at the top of the listing only if a 16:9 Super hero art PNG (1920 × 1080, no text or app UI) is also set.
 
-**Screenshots:** at least one desktop screenshot of 1366 × 768 or larger, PNG. Show the note with its preview, a picture, Settings → Printers and dark mode.
+**Screenshots:** at least one desktop screenshot of 1366 × 768 or larger, PNG. Show the note with its preview, a picture, the Printers page and dark mode.
 
 **Store logos:** the 9:16 poster art (1440 × 2160), the 1:1 box art (2160 × 2160) and the app tile icon at 300, 150 and 71 pixels. They are the `store-poster`, `store-box` and `tile-*` cards in `site/art/cards.html`; the tiles must have transparent corners, or the Store shows grey corners; [site/README.md](../site/README.md) explains how to render them.
 
