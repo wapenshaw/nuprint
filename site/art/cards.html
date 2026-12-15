@@ -77,6 +77,18 @@
   /* 7. Store tile icons, 300, 150 and 71 square, on a transparent background */
   .card.tile { background: transparent; }
   .card.tile svg { display: block; }
+
+  /* 8. YouTube thumbnail, 1280 × 720: big type that still reads at the size of a search result */
+  #thumb { width: 1280px; height: 720px; background: linear-gradient(150deg, #ffc4d3 0%, #f27a9c 100%); }
+  #thumb .copy { position: absolute; left: 80px; top: 76px; display: flex; flex-direction: column; gap: 28px; color: #fff; }
+  #thumb h1 { font-size: 124px; color: #fff; text-shadow: 0 3px 36px rgba(160, 30, 70, 0.3); }
+  #thumb h1 em { color: var(--ink); }
+  #thumb .lede { font-size: 42px; font-weight: 700; letter-spacing: -0.01em; color: #fff; white-space: nowrap; }
+  #thumb .pill { align-self: flex-start; background: var(--ink); color: #fff; font-family: var(--mono); font-weight: 700; font-size: 30px; letter-spacing: 0.06em; padding: 16px 26px; border-radius: 14px; }
+  #thumb .foot { position: absolute; left: 80px; bottom: 52px; display: flex; align-items: center; gap: 16px; color: #fff; }
+  #thumb .site { font-size: 30px; }
+  #thumb .stage { position: absolute; width: 400px; right: 100px; top: 70px; }
+  #thumb .stage .back ellipse:first-child { fill-opacity: 0.2; }
 </style>
 </head>
 <body>
@@ -141,5 +153,16 @@
 <div class="card tile" id="tile-300">{{ICON 300}}</div>
 <div class="card tile" id="tile-150">{{ICON 150}}</div>
 <div class="card tile" id="tile-71">{{ICON 71}}</div>
+
+<!-- 8. YouTube thumbnail -->
+<div class="card" id="thumb">
+  <div class="copy">
+    <h1>Print from<br>your <em>PC.</em></h1>
+    <p class="lede">to a pocket thermal printer</p>
+    <p class="pill">FREE · NO PHONE APP</p>
+  </div>
+  {{PRINTER receipt}}
+  <div class="foot">{{ICON 52}}<span class="site">nuprint.app</span></div>
+</div>
 </body>
 </html>
