@@ -34,30 +34,30 @@ sudo systemctl restart bluetooth
 
 ## Using the desktop app
 
-What you're printing is on the left, and its paper preview is on the right with the print bar underneath. The toolbar has the printer button, **Queue** and **Settings** (Ctrl+, or ⌘,).
+NuPrint has four pages: **Print**, **Queue**, **Printers** and **Settings**. Switch with the tabs under the title, Ctrl+1 to Ctrl+4 (⌘1 to ⌘4 on a Mac) or Ctrl+Tab. The printer button in the middle of the title row picks the printer to print to.
 
 1. Turn on the printer, load thermal paper and close any printer app on your phone.
-2. Open the printer button and choose **Find printers…**, then press **Save printer** on your `SC03h-…`. **Check connection** tests it without using paper. The printer's light shows green for ready, amber for a problem such as no paper, and red for no connection. If you save several printers, pick the one to print to from the same menu.
-3. Write a note, or open a picture or one page of a PDF. The preview shows exactly what will print, with a millimetre ruler beside it.
-4. In the print bar, set darkness, copies and extra feed (0 to 12 mm), then press **Print**. The bar shows how much paper the job will use. **Save as PNG** (the save icon above the preview) saves the print as an image.
+2. On **Printers**, press **Find printers**, then **Save…** on your `SC03h-…`. **Check connection** tests it without using paper. The printer's light shows green for ready, amber for a problem such as no paper, and red for no connection. If you save several printers, pick the one to print to from the printer button.
+3. On **Print**, write a note, or open a picture or one page of a PDF. You can also drop an image or PDF anywhere on the window. The preview shows exactly what will print, with a millimetre ruler beside it; **Actual size** and **Fit width** above it zoom it, and **Save as PNG** saves the print as an image.
+4. Under the preview, set darkness, copies and extra feed (0 to 12 mm), then press **Print**. The bar shows how much paper the job will use.
 
-![Settings → Printers with a saved SC03h and the Find printers button](images/settings-printers.png)
+![The Printers page with a saved SC03h and the Find printers button](images/settings-printers.png)
 
 ### The queue
 
-After you press **Print**, the status bar at the bottom shows how the job is going, with **Cancel** while it can still be cancelled. **View queue** opens the history, where you can print a waiting, failed or uncertain job again. Finished jobs stay in the history for 30 days; remove one there if you don't want its preview kept.
+After you press **Print**, the status bar at the bottom shows how the job is going, with **Cancel** while it can still be cancelled. The **Queue** page lists every job, newest first, and you can print a waiting, failed or uncertain job again there. **Hold queue** stops waiting jobs from starting until you resume it. Finished jobs stay in the history for 30 days; remove one there, or press **Clear history**, if you don't want its preview kept.
 
 A job is **uncertain** when NuPrint can't tell whether it printed, for example if the app closed halfway through. NuPrint never resends it on its own: check the paper and print it again if you need to. If the queue shows **Queue stopped**, choose **Restart NuPrint**; your waiting jobs come back on hold until you resume them.
 
 ### Advanced printer settings
 
-**Settings → Printers → Advanced** lets you tune a printer's heat, speed and other values. Your changes apply only to that printer on this computer, and **Reset to defaults** undoes them. Print one short strip after each change, because a wrong value can waste paper.
+**Printers → Advanced** lets you tune a printer's heat, speed and other values. Your changes apply only to that printer on this computer, and **Reset to defaults** undoes them. Print one short strip after each change, because a wrong value can waste paper.
 
 ### Appearance
 
-**Settings → Appearance** sets light or dark mode (or matches the system), the accent colour (pink, indigo, coral, ocean or teal) and the app icon (little printer, curl, ribbon or air roll).
+**Settings → Appearance** sets light or dark mode (or matches the system), the accent colour (pink, indigo, coral, ocean, teal, or your system's own accent) and the app icon (little printer, curl, ribbon or air roll). **Animations** can follow the system's reduced-motion setting or be turned on or off. On Windows, **Keep NuPrint above other windows**, or the pin beside the window buttons, keeps the window on top.
 
-![Settings → Appearance in dark mode with the pink accent](images/settings-appearance-dark.png)
+![Settings → Appearance in dark mode with the system accent](images/settings-appearance-dark.png)
 
 ### Updates
 
@@ -74,4 +74,4 @@ A job is **uncertain** when NuPrint can't tell whether it printed, for example i
 - **Blank paper:** the thermal side of the paper must face the print head.
 - **Stops halfway:** check the paper, the lid and the charge. After you cancel, a few rows already sent may still print.
 - **Linux:** if NuPrint says it tried Classic Bluetooth, run the two commands under [Installing](#installing). NuPrint doesn't need pairing; if you paired the printer in Bluetooth settings, choose **Forget**.
-- **macOS:** the first time you press **Find printers**, macOS asks whether NuPrint may use Bluetooth; choose **Allow**. If you refused, **Settings → Printers** offers **Open Bluetooth settings**: turn NuPrint on there, then find printers again.
+- **macOS:** the first time you press **Find printers**, macOS asks whether NuPrint may use Bluetooth; choose **Allow**. If you refused, the **Printers** page offers **Open Bluetooth settings**: turn NuPrint on there, then find printers again.

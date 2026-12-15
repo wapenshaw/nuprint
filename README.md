@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/app-text.png" alt="NuPrint with a short to-do note on the left and its paper preview on the right">
+  <img src="docs/images/app-text.png" alt="NuPrint's Print page with a short note on the left and its paper preview on the right">
 </p>
 
 ## What it does
@@ -31,7 +31,7 @@
 
 <p align="center">
   <img src="docs/images/app-picture-dark.png" width="49%" alt="A picture dithered for thermal paper, in dark mode with the pink accent">
-  <img src="docs/images/settings-printers.png" width="49%" alt="Settings showing a saved, verified SC03h printer and the Find printers button">
+  <img src="docs/images/settings-printers.png" width="49%" alt="The Printers page showing a saved, verified SC03h printer and the Find printers button">
 </p>
 
 ## Download
@@ -60,7 +60,7 @@ From the next release on, every installer comes with a GitHub build attestation:
 ## Get printing
 
 1. Turn the printer on and close its phone app.
-2. In NuPrint, open the printer button in the toolbar and choose **Find printers…**, then **Save printer**.
+2. In NuPrint, open **Printers**, press **Find printers**, then **Save…** on the printer.
 3. Write a note or open a picture or PDF page.
 4. Press **Print**.
 

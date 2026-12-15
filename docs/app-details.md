@@ -26,7 +26,9 @@ A Microsoft Store (MSIX) copy stores data in `%LOCALAPPDATA%\Packages\<family>\L
 
 ## The window
 
-NuPrint has a single window. The queue slides in over the preview and settings open on top, so neither one rearranges the window. **Check connection** is in the printer menu and beside each saved printer; it reads the printer's status without moving any paper. The printer light appears in the toolbar, the printer menu and the printer list.
+NuPrint has a single window with four pages, Print, Queue, Printers and Settings, in the style of Windows 11 apps. NuPrint draws its own title row: the logo and name, the printer button in the middle and, on Windows, the minimize, maximize and close buttons, which keep Windows' snap layouts. On macOS the system's window buttons sit at the row's start; on Linux the window manager draws the window frame. On Windows 11 22H2 and later the window shows the system's Mica backdrop; elsewhere it has a solid background. The window reopens where it was last closed, at the same size, provided that place is still on a screen.
+
+**Check connection** is in the printer menu and beside each saved printer; it reads the printer's status without moving any paper. The printer light appears in the printer button, the printer menu and the printer list. Dropping files on the window opens the first image (PNG, JPEG, BMP, GIF, WebP or TIFF) or PDF among them on the Print page.
 
 The preview is the exact bitmap that will print, repeated for each copy and followed by the extra feed as blank paper. **Save as PNG** writes that exact bitmap to a file.
 
@@ -42,11 +44,11 @@ If NuPrint's own queue worker fails (an internal error, not a printer problem), 
 
 ## Advanced printer settings
 
-**Settings → Printers → Advanced** is available for the SC03h and experimental printers. It edits heat for each darkness level, print speed, chunk size, pacing and every other tunable setting. The common ones have their own boxes, and the rest are in the JSON below them. Edits belong to that saved printer on this computer. They're always shown as **Experimental** and never change the built-in profile. You can't edit how the printer is recognised (its name match and protocol). **Reset to defaults** restores the built-in values, and **Export profile…** saves the settings as a complete profile file. A wrong value can make a print fail or waste paper.
+**Printers → Advanced** is available for the SC03h and experimental printers. It edits heat for each darkness level, print speed, chunk size, pacing and every other tunable setting. The common ones have their own boxes, and the rest are in the JSON below them. Edits belong to that saved printer on this computer. They're always shown as **Experimental** and never change the built-in profile. You can't edit how the printer is recognised (its name match and protocol). **Reset to defaults** restores the built-in values, and **Export profile…** saves the settings as a complete profile file. A wrong value can make a print fail or waste paper.
 
 ## Appearance
 
-Light and dark also apply to the window's title bar. The app remembers its appearance, accent colour and icon choice. Choosing another icon changes only the in-app logo; the window, taskbar and macOS Dock keep the default app icon. A custom Dock icon for the icon choice is not implemented.
+Light and dark also apply to the window's title row. The app remembers its appearance, accent colour, animation, keep-on-top and icon choices. Pink is the default accent for new installations. **System** reads the accent colour from Windows' or macOS's settings and follows a change when the window is next activated; Linux has no system accent, so it uses Fluent blue. Earlier accent choices are kept. **Animations: Match system** follows the system's reduced-motion setting; **Off** makes page, indicator and dialog transitions instant. Keeping the window on top is available on Windows only. Choosing another icon changes only the in-app logo; the window, taskbar and macOS Dock keep the default app icon. A custom Dock icon for the icon choice is not implemented.
 
 ## Updates
 
