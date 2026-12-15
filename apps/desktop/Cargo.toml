@@ -35,8 +35,25 @@ uuid.workspace = true
 webbrowser = "1.2"
 
 [target.'cfg(windows)'.dependencies]
-# To tell a Microsoft Store (MSIX) install, which the Store updates and which keeps its own data.
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_Packaging_Appx"] }
+# The window's handle, to keep it above other windows.
+raw-window-handle = "0.6"
+# To tell a Microsoft Store (MSIX) install, which the Store updates and which keeps its own data;
+# the Windows build and accent colour, from the registry; and keeping the window on top.
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Storage_Packaging_Appx",
+    "Win32_System_Registry",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# The accent colour chosen in System Settings.
+objc2-app-kit = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "NSColor",
+    "NSColorSpace",
+    "objc2-core-foundation",
+] }
 
 [build-dependencies]
 # The executable's icon, which GPUI loads as the window and taskbar icon on Windows.

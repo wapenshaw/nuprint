@@ -7,6 +7,7 @@
 mod app;
 mod assets;
 mod labels;
+mod platform;
 mod state;
 mod store;
 mod theme;
@@ -20,13 +21,15 @@ use std::time::Duration;
 use futures::StreamExt as _;
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    App, Bounds, Context, SharedString, TitlebarOptions, Window, WindowBounds, WindowOptions, div, px, size,
+    App, Bounds, Context, Pixels, SharedString, TitlebarOptions, Window, WindowBackgroundAppearance, WindowBounds,
+    WindowOptions, div, point, px, size,
 };
 use nuprint_core::api::AppEvent;
 use nuprint_core::{AppError, AppService, ErrorCode, EventSink, ServiceConfig};
 use nuprint_transport::ble::BleTransport;
 
 use app::NuPrint;
+use state::SavedWindow;
 
 /// How long quitting waits for a job that is printing to stop.
 const SHUTDOWN_WAIT: Duration = Duration::from_secs(12);
@@ -59,9 +62,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .detach();
         let title: SharedString =
             if window_number > 1 { format!("NuPrint ({window_number})").into() } else { "NuPrint".into() };
-        let options = window_options(title, cx);
         match started {
             Ok((service, data_dir)) => {
+                let prefs = state::Prefs::load(&data_dir);
+                let options = window_options(title, prefs.window, cx);
                 // Stop the queue before the process ends, so a job that is printing is cancelled
                 // cleanly and the data folder is released.
                 cx.on_app_quit({
@@ -74,7 +78,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 })
                 .detach();
                 gpui_kit::open_window(options, cx, move |window, cx| {
-                    let view = cx.new(|cx| NuPrint::new(service, rt, data_dir, window, cx));
+                    let view = cx.new(|cx| NuPrint::new(service, rt, data_dir, prefs, window, cx));
                     // Service events arrive on any thread; fold them in on the UI thread.
                     let weak = view.downgrade();
                     window
@@ -93,6 +97,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             Err(e) => {
                 let message: SharedString = format!("NuPrint could not start: {}", e.message).into();
                 theme::apply(theme::Palette::new(false, theme::DEFAULT_ACCENT), cx);
+                // The system title bar and background: this window draws no chrome of its own.
+                let options = WindowOptions {
+                    titlebar: Some(TitlebarOptions { title: Some(title.clone()), ..Default::default() }),
+                    app_owns_titlebar_drag: false,
+                    window_background: WindowBackgroundAppearance::Opaque,
+                    ..window_options(title, None, cx)
+                };
                 gpui_kit::open_window(options, cx, move |_, cx| cx.new(|_| StartError(message))).detach();
             }
         }
@@ -120,11 +131,50 @@ fn start_service(base: PathBuf, sink: &Arc<dyn EventSink>) -> (Result<(AppServic
     }
 }
 
-fn window_options(title: SharedString, cx: &mut App) -> WindowOptions {
+/// The window draws its own title bar (`ui::chrome`) over the system backdrop, and opens where it
+/// last closed if that place is still on a display.
+fn window_options(title: SharedString, saved: Option<SavedWindow>, cx: &mut App) -> WindowOptions {
+    let min_size = size(px(900.), px(600.));
+    // 1600 × 1250 screen pixels at 125 % scaling: the Settings page fits without scrolling. A
+    // smaller display gets 90 % of its size.
+    let default_size =
+        cx.primary_display().map(|display| display.bounds().size).map_or(size(px(1280.), px(1000.)), |screen| {
+            size(px(1280.).min(screen.width * 0.9), px(1000.).min(screen.height * 0.9))
+        });
+    let on_screen = |bounds: Bounds<Pixels>| {
+        cx.displays().iter().any(|display| {
+            let visible = display.bounds().intersect(&bounds);
+            visible.size.width >= px(120.) && visible.size.height >= px(48.)
+        })
+    };
+    let window_bounds = saved
+        .map(|w| {
+            let bounds = Bounds::new(
+                point(px(w.x), px(w.y)),
+                size(px(w.width).max(min_size.width), px(w.height).max(min_size.height)),
+            );
+            (bounds, w.maximized)
+        })
+        .filter(|(bounds, _)| on_screen(*bounds))
+        .map(
+            |(bounds, maximized)| {
+                if maximized { WindowBounds::Maximized(bounds) } else { WindowBounds::Windowed(bounds) }
+            },
+        )
+        .unwrap_or_else(|| WindowBounds::Windowed(Bounds::centered(None, default_size, cx)));
     WindowOptions {
-        window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size(px(1280.), px(800.)), cx))),
-        window_min_size: Some(size(px(900.), px(600.))),
-        titlebar: Some(TitlebarOptions { title: Some(title), ..Default::default() }),
+        window_bounds: Some(window_bounds),
+        window_min_size: Some(min_size),
+        titlebar: Some(TitlebarOptions {
+            title: Some(title),
+            appears_transparent: true,
+            // Centred in the 48-unit title row; the 14 px buttons keep the system's size.
+            traffic_light_position: Some(point(px(16.), (theme::dp(48.) - px(14.)) / 2.)),
+        }),
+        // The title row moves the window itself on macOS, as gpui-component's title bar does, so
+        // AppKit neither double-handles a double click nor delays clicks on the row.
+        app_owns_titlebar_drag: cfg!(target_os = "macos"),
+        window_background: platform::backdrop(),
         app_id: Some(IDENTIFIER.into()),
         ..Default::default()
     }
@@ -136,7 +186,14 @@ struct StartError(SharedString);
 impl Render for StartError {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = *theme::palette(cx);
-        div().size_full().flex().items_center().px(px(40.)).bg(p.bg).text_color(p.bad_ink).child(self.0.clone())
+        div()
+            .size_full()
+            .flex()
+            .items_center()
+            .px(px(40.))
+            .bg(p.window_solid)
+            .text_color(p.bad_ink)
+            .child(self.0.clone())
     }
 }
 

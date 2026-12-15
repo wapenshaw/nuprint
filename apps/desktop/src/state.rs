@@ -15,30 +15,85 @@ use crate::theme::{DEFAULT_ACCENT, Tone};
 pub(crate) struct Prefs {
     /// 0 follows the system, 1 light, 2 dark.
     pub(crate) mode: i32,
-    /// An index into the accent palettes; 4, pink, is the default.
+    /// An index into the accent palettes; 5, the system accent, is the default.
     pub(crate) accent: i32,
     pub(crate) icon: i32,
     /// Check for a newer release at start. Off until the user turns it on.
     pub(crate) check_updates: bool,
+    /// 0 follows the system's reduced-motion setting, 1 always animates, 2 never does.
+    pub(crate) motion: i32,
+    /// The window stays above other windows (Windows only).
+    pub(crate) on_top: bool,
+    /// Where the window was when it last closed.
+    pub(crate) window: Option<SavedWindow>,
 }
 
 impl Default for Prefs {
     fn default() -> Self {
-        Self { mode: 0, accent: DEFAULT_ACCENT as i32, icon: 0, check_updates: false }
+        Self {
+            mode: 0,
+            accent: DEFAULT_ACCENT as i32,
+            icon: 0,
+            check_updates: false,
+            motion: 0,
+            on_top: false,
+            window: None,
+        }
     }
 }
 
-/// What the window shows over the workspace.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum View {
-    Workspace,
-    Queue,
-    Settings(Page),
+impl Prefs {
+    /// The preferences saved in `data_dir`, or the defaults.
+    pub(crate) fn load(data_dir: &std::path::Path) -> Self {
+        std::fs::read(data_dir.join("prefs.json"))
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn save(&self, data_dir: &std::path::Path) {
+        if let Ok(json) = serde_json::to_vec(self) {
+            let _ = std::fs::write(data_dir.join("prefs.json"), json);
+        }
+    }
 }
 
+/// The window's place and size in logical pixels, and whether it was maximized.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+pub(crate) struct SavedWindow {
+    pub(crate) x: f32,
+    pub(crate) y: f32,
+    pub(crate) width: f32,
+    pub(crate) height: f32,
+    pub(crate) maximized: bool,
+}
+
+/// The page the window shows: one per tab.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Page {
+pub(crate) enum View {
+    Print,
+    Queue,
     Printers,
+    Settings(Section),
+}
+
+impl View {
+    /// The tabs, in order, with their names; Settings opens at its last section.
+    pub(crate) const TABS: [&'static str; 4] = ["Print", "Queue", "Printers", "Settings"];
+
+    pub(crate) fn tab(self) -> usize {
+        match self {
+            View::Print => 0,
+            View::Queue => 1,
+            View::Printers => 2,
+            View::Settings(_) => 3,
+        }
+    }
+}
+
+/// The sections of the Settings page.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Section {
     Appearance,
     Updates,
     Diagnostics,

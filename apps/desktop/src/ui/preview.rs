@@ -1,23 +1,24 @@
-//! The paper preview, drawn as the receipt feeding out of a printer slot onto a desk, and the
-//! print bar under it.
+//! The paper preview, drawn as the receipt feeding out of a printer slot onto a desk, with its
+//! zoom and Save as PNG in its header and the print bar under it, together on one card.
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::input::NumberInput;
+use gpui_kit::component::scroll::ScrollableElement as _;
+use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    BoxShadow, Context, FontWeight, PathBuilder, Window, canvas, div, hsla, img, linear_color_stop, linear_gradient,
-    point, px,
+    BoxShadow, Context, PathBuilder, Window, canvas, div, hsla, img, linear_color_stop, linear_gradient, point, px,
 };
 
-use super::INSPECTOR_WIDTH;
+use super::motion::{self, Track};
 use super::widgets::*;
+use super::{GAP, INSPECTOR_WIDTH, PAGE_INSET};
 use crate::app::NuPrint;
 use crate::assets::AppIcon;
 use crate::labels::*;
-use crate::state::{Page, View};
-use crate::theme::{Palette, Tone};
+use crate::state::View;
+use crate::theme::{Palette, SCALE, Tone, dp};
 
 /// Blank paper either side of the print, in dots, and the space around the sheet on the desk.
 const MARGIN_DOTS: f32 = 16.;
@@ -31,71 +32,84 @@ impl NuPrint {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
+        let warnings = self.preview.as_ref().map(|pr| pr.result.warnings.clone()).unwrap_or_default();
         let entity = cx.entity().downgrade();
         let zoom =
-            segmented("zoom", &["Actual size", "Fit width"], usize::from(self.zoom_fit), false, p, move |i, _, cx| {
-                let _ = entity.update(cx, |this, cx| {
-                    this.zoom_fit = i == 1;
-                    cx.notify();
-                });
+            segmented("zoom", &["Actual size", "Fit width"], usize::from(self.zoom_fit), false, p, window, cx, {
+                move |index, _, cx| {
+                    let _ = entity.update(cx, |this, cx| {
+                        this.zoom_fit = index == 1;
+                        cx.notify();
+                    });
+                }
             });
-        let warnings = self.preview.as_ref().map(|pr| pr.result.warnings.clone()).unwrap_or_default();
-        v_flex()
-            .flex_1()
-            .min_h(px(0.))
-            .bg(p.desk)
+        // A short window keeps some desk visible and scrolls the card instead of squeezing the
+        // desk away.
+        let preview_card = card(p)
+            .w_full()
+            .min_h_full()
+            .overflow_hidden()
             .child(
+                // In a narrow window the zoom and Save as PNG wrap under the title.
                 h_flex()
-                    .pl(px(20.))
-                    .pr(px(16.))
-                    .pt(px(12.))
-                    .pb(px(8.))
-                    .gap(px(8.))
+                    .flex_wrap()
+                    .min_h(dp(52.))
+                    .flex_none()
+                    .px(dp(16.))
+                    .py(dp(8.))
+                    .gap(dp(8.))
                     .child(heading("Paper preview", p))
+                    .when(self.rendering, |d| {
+                        d.child(Spinner::new().small().color(p.accent)).child(small("Rendering…", p))
+                    })
+                    .when_some(self.preview.as_ref().filter(|_| !self.rendering), |d, pr| {
+                        let r = &pr.result;
+                        d.child(div().min_w(px(0.)).truncate().text_color(p.ink_muted).child(format!(
+                            "{} × {} dots · {} · {:.0}% ink",
+                            r.width,
+                            r.height,
+                            format_mm(r.length_mm),
+                            r.black_ratio * 100.0
+                        )))
+                    })
                     .child(div().flex_1())
                     .child(zoom)
                     .child(
                         Button::new("save-png")
                             .icon(app_icon(AppIcon::Save))
-                            .label("as PNG")
+                            .label("Save as PNG")
                             .disabled(self.preview.is_none())
                             .on_click(cx.listener(|this, _, window, cx| this.save_png(window, cx))),
                     ),
             )
-            .child(
-                h_flex()
-                    .h(px(28.))
-                    .pl(px(20.))
-                    .pr(px(16.))
-                    .pb(px(8.))
-                    .gap(px(6.))
-                    .when(self.rendering, |d| {
-                        d.child(div().font_weight(FontWeight::SEMIBOLD).text_color(p.accent_text).child("Rendering…"))
-                    })
-                    .when_some(self.preview.as_ref().filter(|_| !self.rendering), |d, pr| {
-                        let r = &pr.result;
-                        d.child(strong(format!("{} × {} dots", r.width, r.height), p)).child(
-                            muted(format!("· {} · {:.0}% ink", format_mm(r.length_mm), r.black_ratio * 100.0), p)
-                                .truncate(),
-                        )
-                    }),
-            )
             .when(!warnings.is_empty(), |d| {
                 d.child(
                     v_flex()
-                        .px(px(16.))
-                        .pb(px(8.))
-                        .gap(px(4.))
+                        .px(dp(16.))
+                        .pb(dp(10.))
+                        .gap(dp(6.))
                         .children(warnings.into_iter().map(|w| note("Warning", w, Tone::Warn, p))),
                 )
             })
             .child(self.render_desk(p, window, cx))
+            .child(self.render_print_bar(p, window, cx));
+        div().id("preview-scroll").flex_1().min_w(px(0.)).h_full().overflow_y_scrollbar().child(preview_card)
     }
 
     /// The receipt on the desk. Sizes are in printer dots times `dot`: one screen pixel at actual
-    /// size, scaled to the desk width when fitting.
+    /// size, scaled to the desk width when fitting. The desk measures itself, so fitting follows
+    /// the window as it is resized.
     fn render_desk(&self, p: &Palette, window: &mut Window, cx: &mut Context<Self>) -> gpui_kit::Div {
-        let desk = div().relative().flex_1().min_h(px(0.)).overflow_hidden();
+        let track = Track::of("desk", window, cx);
+        let desk = div()
+            .relative()
+            .flex_1()
+            .min_h(dp(160.))
+            .overflow_hidden()
+            .bg(p.desk)
+            .border_t_1()
+            .border_color(p.stroke)
+            .child(motion::probe(&track, None));
         let Some(preview) = &self.preview else {
             let ink = if self.preview_error { p.bad_ink } else { p.ink_muted };
             return desk.child(
@@ -112,7 +126,9 @@ impl NuPrint {
         let copies = f32::from(self.copies_value(cx).unwrap_or(1));
         let feed_mm = f32::from(self.feed_value(cx).unwrap_or(0));
         let (img_w, img_h) = (r.width as f32, r.height as f32);
-        let view_w = (f32::from(window.viewport_size().width) - INSPECTOR_WIDTH).max(200.);
+        // Until the desk has been laid out once, its width as the page's layout gives it.
+        let estimate = f32::from(window.viewport_size().width) - (INSPECTOR_WIDTH + 2. * PAGE_INSET + GAP + 4.) * SCALE;
+        let view_w = track.read(cx).width().map(f32::from).unwrap_or(estimate).max(200.);
         let paper_dots = img_w + 2. * MARGIN_DOTS;
         let dot = if self.zoom_fit { ((view_w - 2. * DESK_SIDE) / paper_dots).max(0.25) } else { 1. };
         let paper_w = dot * paper_dots;
@@ -134,7 +150,7 @@ impl NuPrint {
             .top(px(print_top))
             .w(px(34.))
             .h(px(mm * ticks as f32 + 1.))
-            .child(div().absolute().left(px(33.)).top_0().bottom_0().w(px(1.)).bg(p.line_strong))
+            .child(div().absolute().left(px(33.)).top_0().bottom_0().w(px(1.)).bg(p.stroke_strong))
             .children((0..=ticks).map(|tick| {
                 let long = tick % 10 == 0;
                 div()
@@ -143,7 +159,7 @@ impl NuPrint {
                     .top(px(tick as f32 * mm))
                     .w(px(if long { 11. } else { 5. }))
                     .h(px(1.))
-                    .bg(if long { p.ink_faint } else { p.line_strong })
+                    .bg(if long { p.ink_faint } else { p.stroke_strong })
             }))
             .children((10..=ticks).step_by(10).map(|tick| {
                 div()
@@ -179,7 +195,7 @@ impl NuPrint {
         let marks = (1..copies_n).flat_map(|copy| {
             let y = print_top + img_h * copy as f32 * dot - 1.;
             [paper_x + 2., paper_x + paper_w - MARGIN_DOTS * dot + 2.].map(|x| {
-                div().absolute().left(px(x)).top(px(y)).w(px(MARGIN_DOTS * dot - 4.)).h(px(2.)).bg(p.line_strong)
+                div().absolute().left(px(x)).top(px(y)).w(px(MARGIN_DOTS * dot - 4.)).h(px(2.)).bg(p.stroke_strong)
             })
         });
         // The torn edge: downward teeth along the bottom.
@@ -242,22 +258,26 @@ impl NuPrint {
         desk.child(scroller).child(div().absolute().top_0().left_0().right_0().h(px(10.)).bg(p.desk)).child(slot)
     }
 
-    pub(super) fn render_print_bar(&self, p: &Palette, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn render_print_bar(&self, p: &Palette, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let bar = self.print_bar(cx);
         let printer = self.selected_printer().is_some();
         let profile = self.selected_profile().cloned();
         let left = if !printer {
             h_flex()
-                .gap(px(12.))
+                .flex_wrap()
+                .min_w(px(0.))
+                .max_w_full()
+                .gap(dp(12.))
                 .child(
                     h_flex()
-                        .gap(px(4.))
+                        .flex_wrap()
+                        .gap(dp(4.))
                         .child(strong("No printer yet.", p))
                         .child(body("Turn the printer on, then find and save it.", p)),
                 )
                 .child(Button::new("find-printers").icon(app_icon(AppIcon::Search)).label("Find printers…").on_click(
                     cx.listener(|this, _, window, cx| {
-                        this.show_view(View::Settings(Page::Printers), window, cx);
+                        this.show_view(View::Printers, window, cx);
                         this.find_printers(window, cx);
                     }),
                 ))
@@ -272,75 +292,86 @@ impl NuPrint {
                  verified distance.",
                 profile.feed.min_mm, profile.feed.max_mm, profile.feed.default_mm
             );
+            // Darkness, copies and feed wrap onto further rows in a narrow window.
             h_flex()
-                .gap(px(12.))
+                .flex_wrap()
+                .min_w(px(0.))
+                .max_w_full()
+                .gap(dp(12.))
                 .items_end()
                 .child(field_group(
                     "Darkness",
                     None,
-                    segmented("density", &labels, current, false, p, move |index, window, cx| {
+                    segmented("density", &labels, current, false, p, window, cx, move |index, window, cx| {
                         let density = choices[index];
                         let _ = entity.update(cx, |this, cx| this.set_density(density, window, cx));
                     }),
                     p,
                 ))
-                .child(div().w(px(110.)).child(field_group("Copies", None, NumberInput::new(&self.copies), p)))
+                .child(div().w(dp(110.)).child(field_group("Copies", None, number_field(&self.copies), p)))
                 .child(
-                    div().w(px(130.)).child(
+                    div().w(dp(130.)).child(
                         v_flex()
-                            .gap(px(6.))
+                            .gap(dp(6.))
                             .child(
-                                h_flex().gap(px(4.)).child(field_label("Extra feed (mm)", p)).child(
+                                h_flex().gap(dp(4.)).child(field_label("Extra feed (mm)", p)).child(
                                     div()
                                         .id("feed-info")
                                         .child(icon(AppIcon::Info, 13., p.ink_faint))
                                         .tooltip(move |window, cx| Tooltip::new(feed_info.clone()).build(window, cx)),
                                 ),
                             )
-                            .child(NumberInput::new(&self.feed)),
+                            .child(number_field(&self.feed)),
                     ),
                 )
         } else {
-            h_flex().w(px(300.)).child(note(
+            h_flex().w(dp(300.)).child(note(
                 "Unavailable",
-                "This printer's profile is not available in this version of NuPrint. Review it in Settings → Printers.",
+                "This printer's profile is not available in this version of NuPrint. Review it on the Printers page.",
                 Tone::Warn,
                 p,
             ))
         };
+        // The settings on the left and the estimate with Print on the right; in a narrow window
+        // the estimate and Print move to a row of their own rather than spilling off the card.
         h_flex()
             .flex_none()
-            .min_h(px(84.))
-            .px(px(16.))
-            .pt(px(12.))
-            .pb(px(14.))
-            .gap(px(14.))
+            .flex_wrap()
+            .px(dp(16.))
+            .pt(dp(12.))
+            .pb(dp(14.))
+            .gap(dp(14.))
             .items_end()
-            .bg(p.surface)
             .border_t_1()
-            .border_color(p.line)
+            .border_color(p.stroke)
             .child(left)
             .child(
-                v_flex()
+                h_flex()
                     .flex_1()
-                    .min_w(px(0.))
-                    .self_stretch()
-                    .justify_center()
-                    .pl(px(14.))
-                    .border_l_1()
-                    .border_color(p.line)
-                    .child(strong(bar.estimate, p).truncate())
-                    .child(small(bar.estimate_detail, p).truncate())
-                    .child(hint(bar.reason, p).truncate()),
-            )
-            .child(
-                Button::new("print")
-                    .primary()
-                    .large()
-                    .min_w(px(108.))
-                    .label("Print")
-                    .disabled(!bar.reason.is_empty())
-                    .on_click(cx.listener(|this, _, window, cx| this.print(window, cx))),
+                    .min_w(dp(300.))
+                    .gap(dp(14.))
+                    .items_end()
+                    .child(
+                        v_flex()
+                            .flex_1()
+                            .min_w(px(0.))
+                            .pl(dp(14.))
+                            .border_l_1()
+                            .border_color(p.stroke)
+                            .child(strong(bar.estimate, p).truncate())
+                            .child(small(bar.estimate_detail, p).truncate())
+                            .child(hint(bar.reason, p).truncate()),
+                    )
+                    .child(
+                        Button::new("print")
+                            .primary()
+                            .large()
+                            .flex_none()
+                            .min_w(dp(108.))
+                            .label("Print")
+                            .disabled(!bar.reason.is_empty())
+                            .on_click(cx.listener(|this, _, window, cx| this.print(window, cx))),
+                    ),
             )
     }
 }

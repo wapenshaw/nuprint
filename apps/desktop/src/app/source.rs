@@ -13,6 +13,8 @@ use crate::state::*;
 use crate::theme::Tone;
 
 pub(crate) const SIZE_PRESETS: [u16; 15] = [12, 16, 18, 20, 22, 24, 28, 32, 36, 40, 48, 56, 64, 72, 96];
+/// The image files NuPrint opens, by extension.
+const IMAGE_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "bmp", "gif", "webp", "tif", "tiff"];
 const PREVIEW_DEBOUNCE: Duration = Duration::from_millis(250);
 const FEED_DEBOUNCE: Duration = Duration::from_millis(400);
 const PRINT_GUARD: Duration = Duration::from_millis(800);
@@ -318,9 +320,7 @@ impl NuPrint {
                 if pdf {
                     dialog.add_filter("PDF", &["pdf"]).pick_file()
                 } else {
-                    dialog
-                        .add_filter("Images", &["png", "jpg", "jpeg", "bmp", "gif", "webp", "tif", "tiff"])
-                        .pick_file()
+                    dialog.add_filter("Images", IMAGE_EXTENSIONS).pick_file()
                 }
             })
             .await
@@ -328,27 +328,61 @@ impl NuPrint {
             .flatten()?;
             Some(service.import_source(&picked).await)
         };
-        self.run(window, cx, pick, |this, imported, window, cx| match imported {
-            None => {}
-            Some(Ok(info)) => {
+        self.run(window, cx, pick, |this, imported, window, cx| {
+            if let Some(imported) = imported {
+                this.show_imported(imported, window, cx);
+            }
+        });
+    }
+
+    /// Files dropped on the window: the first image or PDF among them opens on the Print page.
+    pub(crate) fn open_dropped(&mut self, paths: &[std::path::PathBuf], window: &mut Window, cx: &mut Context<Self>) {
+        let Some(path) = paths.iter().find(|path| {
+            path.extension().and_then(|ext| ext.to_str()).is_some_and(|ext| {
+                ext.eq_ignore_ascii_case("pdf") || IMAGE_EXTENSIONS.iter().any(|e| ext.eq_ignore_ascii_case(e))
+            })
+        }) else {
+            self.notify_status(
+                "NuPrint opens images (PNG, JPEG, BMP, GIF, WebP, TIFF) and PDFs.",
+                Tone::Neutral,
+                None,
+                cx,
+            );
+            return;
+        };
+        self.show_view(View::Print, window, cx);
+        let (service, path) = (self.service.clone(), path.clone());
+        self.run(window, cx, async move { service.import_source(&path).await }, |this, imported, window, cx| {
+            this.show_imported(imported, window, cx);
+        });
+    }
+
+    fn show_imported(
+        &mut self,
+        imported: Result<SourceInfo, nuprint_core::AppError>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match imported {
+            Ok(info) => {
                 if info.kind == SourceKind::Pdf {
                     let pages = f64::from(info.page_count.unwrap_or(1).max(1));
-                    this.pdf_page.update(cx, |s, cx| {
+                    self.pdf_page.update(cx, |s, cx| {
                         s.set_max(Some(pages), window, cx);
                         s.set_value("1", window, cx);
                     });
-                    this.pdf_password.update(cx, |s, cx| s.set_value("", window, cx));
-                    this.pdf_src = Some(info);
-                    this.mode = SourceMode::Pdf;
+                    self.pdf_password.update(cx, |s, cx| s.set_value("", window, cx));
+                    self.pdf_src = Some(info);
+                    self.mode = SourceMode::Pdf;
                 } else {
-                    this.image_src = Some(info);
-                    this.mode = SourceMode::Image;
+                    self.image_src = Some(info);
+                    self.mode = SourceMode::Image;
                 }
-                this.ask_password = false;
-                this.schedule_preview(true, window, cx);
+                self.ask_password = false;
+                self.schedule_preview(true, window, cx);
             }
-            Some(Err(e)) => this.fail(&e, cx),
-        });
+            Err(e) => self.fail(&e, cx),
+        }
     }
 
     pub(crate) fn save_png(&mut self, window: &mut Window, cx: &mut Context<Self>) {

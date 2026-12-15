@@ -1,59 +1,60 @@
-//! Small pieces the screens share: text styles, badges, notes, the segmented control, the printer
-//! light and the brand mark.
+//! Fluent building blocks the pages share: the type ramp, cards and setting cards, badges, pills
+//! and info bars, the segmented control with its sliding selection, subtle icon buttons, the
+//! printer light and the brand mark.
 
 use std::rc::Rc;
 
-use gpui_kit::component::{Icon, IconNamed, h_flex, v_flex};
+use gpui_kit::component::input::{InputState, NumberInput};
+use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, App, BoxShadow, Div, FontWeight, Hsla, SharedString, Stateful, Window, div, px, svg};
+use gpui_kit::{
+    AnyElement, App, Div, ElementId, Entity, FontWeight, Hsla, SharedString, Stateful, Window, div, px, svg,
+};
 
+use super::motion::{self, Track};
 use crate::assets::{AppIcon, shape};
-use crate::theme::{Palette, Tone};
+use crate::theme::{BODY, COMPACT, CONTROL, CONTROL_TEXT, Palette, SMALL, SUBTITLE, TITLE, Tone, dp};
 
 // ---------------------------------------------------------------- text
 
-pub(crate) const BODY: f32 = 14.;
-pub(crate) const SMALL: f32 = 13.;
-pub(crate) const HINT: f32 = 12.;
-pub(crate) const LABEL: f32 = 12.5;
-
-/// Section headings in the panes.
-pub(crate) fn heading(text: impl Into<SharedString>, p: &Palette) -> Div {
-    div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(text.into())
-}
-
-/// The title of a settings page.
+/// A page's title, in the display optical size.
 pub(crate) fn page_title(text: impl Into<SharedString>, p: &Palette) -> Div {
-    div().text_size(px(20.)).font_weight(FontWeight::BOLD).text_color(p.ink).child(text.into())
+    div()
+        .font_family(crate::theme::display_font())
+        .text_size(dp(TITLE))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(p.ink)
+        .child(text.into())
 }
 
-pub(crate) fn sub_heading(text: impl Into<SharedString>, p: &Palette) -> Div {
-    div().text_size(px(BODY)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(text.into())
+/// A card's or section's title.
+pub(crate) fn heading(text: impl Into<SharedString>, p: &Palette) -> Div {
+    div().text_size(dp(SUBTITLE)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(text.into())
 }
 
 pub(crate) fn strong(text: impl Into<SharedString>, p: &Palette) -> Div {
-    div().text_size(px(BODY)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(text.into())
+    div().text_size(dp(BODY)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(text.into())
 }
 
 pub(crate) fn body(text: impl Into<SharedString>, p: &Palette) -> Div {
-    div().text_size(px(BODY)).text_color(p.ink).child(text.into())
+    div().text_size(dp(BODY)).text_color(p.ink).child(text.into())
 }
 
 pub(crate) fn muted(text: impl Into<SharedString>, p: &Palette) -> Div {
-    div().text_size(px(BODY)).text_color(p.ink_muted).child(text.into())
+    div().text_size(dp(BODY)).text_color(p.ink_muted).child(text.into())
 }
 
 pub(crate) fn small(text: impl Into<SharedString>, p: &Palette) -> Div {
-    div().text_size(px(SMALL)).text_color(p.ink_muted).child(text.into())
+    div().text_size(dp(SMALL)).text_color(p.ink_muted).child(text.into())
 }
 
 pub(crate) fn hint(text: impl Into<SharedString>, p: &Palette) -> Div {
-    div().text_size(px(HINT)).text_color(p.ink_faint).child(text.into())
+    div().text_size(dp(SMALL)).text_color(p.ink_faint).child(text.into())
 }
 
 /// The label over a field.
 pub(crate) fn field_label(text: impl Into<SharedString>, p: &Palette) -> Div {
-    div().text_size(px(LABEL)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink_muted).child(text.into())
+    div().text_size(dp(SMALL)).font_weight(FontWeight::MEDIUM).text_color(p.ink_muted).child(text.into())
 }
 
 /// A field with its label, and optionally its current value on the right of the label.
@@ -64,22 +65,107 @@ pub(crate) fn field_group(
     p: &Palette,
 ) -> Div {
     v_flex()
-        .gap(px(6.))
+        .gap(dp(6.))
         .min_w(px(0.))
         .child(
             h_flex().justify_between().child(field_label(label, p)).when_some(value, |row, value| {
-                row.child(div().text_size(px(LABEL)).text_color(p.ink_faint).child(value))
+                row.child(div().text_size(dp(SMALL)).text_color(p.ink_faint).child(value))
             }),
         )
         .child(child)
 }
 
 pub(crate) fn icon(name: AppIcon, size: f32, color: Hsla) -> impl IntoElement {
-    svg().path(name.path()).size(px(size)).flex_none().text_color(color)
+    svg().path(gpui_kit::component::IconNamed::path(name)).size(dp(size)).flex_none().text_color(color)
 }
 
-pub(crate) fn app_icon(name: AppIcon) -> Icon {
-    Icon::new(name)
+pub(crate) fn app_icon(name: AppIcon) -> gpui_kit::component::Icon {
+    gpui_kit::component::Icon::new(name)
+}
+
+// ---------------------------------------------------------------- surfaces
+
+/// A card: Fluent's translucent layer over the window, with a hairline edge.
+pub(crate) fn card(p: &Palette) -> Div {
+    v_flex().rounded(dp(8.)).border_1().border_color(p.stroke).bg(p.layer)
+}
+
+/// A titled card with its content padded: one group of settings or facts.
+pub(crate) fn panel(title: Option<SharedString>, p: &Palette) -> Div {
+    card(p).px(dp(16.)).py(dp(14.)).gap(dp(12.)).when_some(title, |d, title| d.child(strong(title, p)))
+}
+
+/// The label over a group of cards, as Windows Settings writes one.
+pub(crate) fn section_label(text: impl Into<SharedString>, p: &Palette) -> Div {
+    div().pt(dp(8.)).text_size(dp(14.)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(text.into())
+}
+
+/// The head of a setting: its icon, title and description. Controls go after it.
+pub(crate) fn setting_head(
+    name: AppIcon,
+    title: impl Into<SharedString>,
+    description: Option<SharedString>,
+    p: &Palette,
+) -> Div {
+    h_flex().min_h(dp(64.)).px(dp(16.)).py(dp(12.)).gap(dp(16.)).child(icon(name, 20., p.ink)).child(
+        v_flex()
+            .flex_1()
+            .min_w(px(0.))
+            .gap(px(1.))
+            .child(body(title, p))
+            .when_some(description, |d, text| d.child(small(text, p))),
+    )
+}
+
+/// A setting on a card of its own, as Windows Settings draws one.
+pub(crate) fn setting_card(
+    name: AppIcon,
+    title: impl Into<SharedString>,
+    description: Option<SharedString>,
+    p: &Palette,
+) -> Div {
+    setting_head(name, title, description, p).rounded(dp(8.)).border_1().border_color(p.stroke).bg(p.layer)
+}
+
+pub(crate) fn separator(p: &Palette) -> Div {
+    div().w_full().h(px(1.)).flex_none().bg(p.stroke)
+}
+
+pub(crate) fn vertical_separator(height: f32, p: &Palette) -> Div {
+    div().w(px(1.)).h(dp(height)).flex_none().bg(p.stroke)
+}
+
+/// A box of monospaced text, scrolling on its own.
+pub(crate) fn code_box(id: impl Into<ElementId>, height: f32, p: &Palette, mono: SharedString) -> Stateful<Div> {
+    div()
+        .id(id)
+        .w_full()
+        .h(dp(height))
+        .overflow_y_scroll()
+        .rounded(dp(4.))
+        .border_1()
+        .border_color(p.stroke)
+        .bg(p.field)
+        .p(dp(10.))
+        .font_family(mono)
+        .text_size(dp(12.))
+        .text_color(p.ink)
+}
+
+pub(crate) fn fact_row(key: &str, value: String, mono: Option<SharedString>, p: &Palette) -> Div {
+    h_flex()
+        .items_start()
+        .gap(dp(14.))
+        .py(dp(3.))
+        .child(div().w(dp(140.)).flex_none().text_color(p.ink_muted).child(key.to_owned()))
+        .child(
+            div()
+                .flex_1()
+                .min_w(px(0.))
+                .text_color(p.ink)
+                .when_some(mono, |d, family| d.font_family(family).text_size(dp(12.)))
+                .child(value),
+        )
 }
 
 // ---------------------------------------------------------------- status pieces
@@ -88,185 +174,209 @@ pub(crate) fn app_icon(name: AppIcon) -> Icon {
 pub(crate) fn badge(text: impl Into<SharedString>, tone: Tone, p: &Palette) -> Div {
     div()
         .flex_none()
-        .px(px(8.))
-        .py(px(1.))
-        .rounded(px(999.))
+        .px(dp(8.))
+        .h(dp(20.))
+        .flex()
+        .items_center()
+        .rounded(dp(10.))
         .bg(p.tone_bg(tone))
         .text_color(p.tone_ink(tone))
-        .text_size(px(11.5))
+        .text_size(dp(11.))
         .font_weight(FontWeight::SEMIBOLD)
         .whitespace_nowrap()
         .child(text.into())
 }
 
-/// A tinted box with a bold label and a sentence.
-pub(crate) fn note(label: impl Into<SharedString>, text: impl Into<SharedString>, tone: Tone, p: &Palette) -> Div {
-    let ink = if tone == Tone::Neutral { p.ink } else { p.tone_ink(tone) };
-    div()
-        .w_full()
-        .px(px(12.))
-        .py(px(9.))
-        .rounded(px(8.))
-        .bg(p.tone_bg(tone))
-        .text_size(px(SMALL))
-        .text_color(ink)
-        .child(div().child(div().font_weight(FontWeight::BOLD).child(label.into())).child(div().child(text.into())))
-}
-
-pub(crate) fn separator(p: &Palette) -> Div {
-    div().w_full().h(px(1.)).flex_none().bg(p.line)
-}
-
-pub(crate) fn vertical_separator(height: f32, p: &Palette) -> Div {
-    div().w(px(1.)).h(px(height)).flex_none().bg(p.line)
-}
-
-/// A progress bar, `progress` from 0 to 1.
-pub(crate) fn progress_bar(progress: f32, p: &Palette) -> Div {
-    div()
-        .h(px(6.))
-        .w_full()
-        .rounded(px(3.))
-        .bg(p.surface_3)
-        .child(div().h_full().rounded(px(3.)).bg(p.accent).w(gpui_kit::relative(progress.clamp(0.0, 1.0))))
-}
-
-/// A settings card.
-pub(crate) fn panel(title: Option<SharedString>, p: &Palette) -> Div {
-    v_flex()
-        .w_full()
-        .gap(px(10.))
-        .px(px(18.))
-        .py(px(16.))
-        .rounded(px(12.))
-        .border_1()
-        .border_color(p.line)
-        .bg(p.surface)
-        .when_some(title, |panel, title| panel.child(sub_heading(title, p)))
-}
-
-/// A box of monospaced text, scrolling on its own.
-pub(crate) fn code_box(
-    id: impl Into<gpui_kit::ElementId>,
-    height: f32,
+/// A raised pill in the status bar, optionally led by a coloured dot.
+pub(crate) fn pill(
+    id: impl Into<ElementId>,
+    dot: Option<Hsla>,
+    text: impl Into<SharedString>,
     p: &Palette,
-    mono: SharedString,
 ) -> Stateful<Div> {
-    div()
+    h_flex()
         .id(id)
-        .w_full()
-        .h(px(height))
-        .overflow_y_scroll()
-        .rounded(px(8.))
+        .flex_none()
+        .h(COMPACT)
+        .px(dp(8.))
+        .gap(dp(6.))
+        .rounded(dp(4.))
         .border_1()
-        .border_color(p.line)
-        .bg(p.field)
-        .p(px(10.))
-        .font_family(mono)
-        .text_size(px(12.5))
-        .text_color(p.ink)
+        .border_color(p.stroke)
+        .bg(p.layer_strong)
+        .text_size(dp(SMALL))
+        .text_color(p.ink_muted)
+        .whitespace_nowrap()
+        .when_some(dot, |d, color| d.child(div().size(dp(7.)).rounded(dp(4.)).bg(color)))
+        .child(text.into())
 }
 
-pub(crate) fn fact_row(key: &str, value: String, mono: Option<SharedString>, p: &Palette) -> Div {
+/// Fluent's info bar: a tinted box with the tone's icon, a bold title and a sentence.
+pub(crate) fn note(label: impl Into<SharedString>, text: impl Into<SharedString>, tone: Tone, p: &Palette) -> Div {
+    let glyph = match tone {
+        Tone::Good => AppIcon::Check,
+        Tone::Warn | Tone::Bad => AppIcon::Alert,
+        Tone::Neutral | Tone::Active => AppIcon::Info,
+    };
+    let ink = if tone == Tone::Neutral { p.ink_muted } else { p.tone_ink(tone) };
     h_flex()
+        .w_full()
         .items_start()
-        .gap(px(14.))
-        .child(div().w(px(140.)).flex_none().text_size(px(BODY)).text_color(p.ink_muted).child(key.to_owned()))
+        .gap(dp(10.))
+        .px(dp(12.))
+        .py(dp(10.))
+        .rounded(dp(4.))
+        .border_1()
+        .border_color(p.stroke)
+        .bg(p.tone_bg(tone))
+        .child(div().pt(px(1.)).child(icon(glyph, 16., ink)))
         .child(
-            div()
+            v_flex()
                 .flex_1()
                 .min_w(px(0.))
+                .gap(dp(2.))
                 .text_color(p.ink)
-                .text_size(px(if mono.is_some() { 12.5 } else { BODY }))
-                .when_some(mono, |d, family| d.font_family(family))
-                .child(value),
+                .child(div().font_weight(FontWeight::SEMIBOLD).child(label.into()))
+                .child(div().child(text.into())),
         )
 }
 
-// ---------------------------------------------------------------- segmented control
+/// Fluent's progress bar: a 3 px bar over a hairline track, `progress` from 0 to 1.
+pub(crate) fn progress_bar(progress: f32, p: &Palette) -> Div {
+    div()
+        .relative()
+        .h(dp(3.))
+        .w_full()
+        .child(div().absolute().left_0().right_0().top(px(1.)).h(px(1.)).bg(p.ink_faint.opacity(0.6)))
+        .child(
+            div()
+                .absolute()
+                .left_0()
+                .top_0()
+                .h_full()
+                .rounded(dp(2.))
+                .bg(p.accent)
+                .w(gpui_kit::relative(progress.clamp(0.0, 1.0))),
+        )
+}
+
+// ---------------------------------------------------------------- controls
 
 pub(crate) type OnSelect = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 
-/// A row of choices in a trough; the chosen one is raised.
+/// A row of choices in a trough. The chosen one is raised, and the raised face slides to a new
+/// choice rather than jumping.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn segmented(
     id: &'static str,
     options: &[&str],
     current: usize,
     fill: bool,
     p: &Palette,
+    window: &mut Window,
+    cx: &mut App,
     on_select: impl Fn(usize, &mut Window, &mut App) + 'static,
 ) -> Div {
     let on_select: OnSelect = Rc::new(on_select);
-    let raised = vec![
-        BoxShadow::new(
-            px(0.),
-            px(1.),
-            if p.dark { gpui_kit::hsla(0., 0., 0., 0.45) } else { gpui_kit::hsla(0., 0., 0., 0.12) },
-        )
-        .blur_radius(px(1.5)),
-    ];
+    let track = Track::of((id, 0usize), window, cx);
+    let mark = motion::mark(&track, current, (id, "mark"), window, cx);
+    let p2 = *p;
     h_flex()
-        .p(px(3.))
-        .gap(px(2.))
-        .rounded(px(9.))
-        .bg(p.surface_2)
+        .relative()
+        .flex_none()
+        .h(CONTROL)
+        .p(dp(2.))
+        .gap(dp(2.))
+        .rounded(dp(6.))
+        .bg(p.control)
         .border_1()
-        .border_color(p.line)
+        .border_color(p.stroke)
         .when(fill, |row| row.w_full())
+        .child(motion::probe(&track, None))
+        .when_some(mark, |row, at| {
+            row.child(
+                div()
+                    .absolute()
+                    .left(at.origin.x)
+                    .top(at.origin.y)
+                    .w(at.size.width)
+                    .h(at.size.height)
+                    .rounded(dp(4.))
+                    .border_1()
+                    .border_color(p.stroke)
+                    .bg(p.control_checked),
+            )
+        })
         .children(options.iter().enumerate().map(|(index, label)| {
             let chosen = index == current;
             let on_select = on_select.clone();
             div()
                 .id((id, index))
+                .relative()
                 .when(fill, |d| d.flex_1())
-                .h(px(28.))
-                .px(px(10.))
+                .h_full()
+                .px(dp(if fill { 6. } else { 12. }))
                 .flex()
                 .items_center()
                 .justify_center()
-                .rounded(px(7.))
-                .text_size(px(SMALL))
+                .rounded(dp(4.))
+                .text_size(CONTROL_TEXT)
                 .whitespace_nowrap()
                 .cursor_pointer()
-                .when(chosen, |d| {
-                    d.bg(if p.dark { p.raised } else { p.surface })
-                        .text_color(p.ink)
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .shadow(raised.clone())
-                })
-                .when(!chosen, |d| {
-                    d.text_color(p.ink_muted).font_weight(FontWeight::MEDIUM).hover(|s| s.text_color(p.ink))
-                })
+                .role(gpui_kit::Role::RadioButton)
+                .aria_label(label.to_string())
+                .aria_selected(chosen)
+                .child(motion::probe(&track, Some(index)))
+                // Before the first layout there is no sliding face yet.
+                .when(chosen && mark.is_none(), |d| d.bg(p2.control_checked))
+                .when(chosen, |d| d.text_color(p2.ink).font_weight(FontWeight::MEDIUM))
+                .when(!chosen, |d| d.text_color(p2.ink_muted).hover(move |s| s.text_color(p2.ink).bg(p2.hover)))
                 .on_click(move |_, window, cx| on_select(index, window, cx))
                 .child(label.to_string())
         }))
 }
 
+/// A number field at the control height. `NumberInput` grows along its parent's main axis, so it
+/// gets a row of its own: in a column it would grow to its content's height and stand taller than
+/// the controls beside it.
+pub(crate) fn number_field(state: &Entity<InputState>) -> Div {
+    h_flex().child(NumberInput::new(state))
+}
+
 /// A choice drawn as a pill with a colour dot (the accent choices).
-pub(crate) fn swatch(
-    id: impl Into<gpui_kit::ElementId>,
-    label: &str,
-    dot: Hsla,
-    chosen: bool,
-    p: &Palette,
-) -> Stateful<Div> {
+pub(crate) fn swatch(id: impl Into<ElementId>, label: &str, dot: Hsla, chosen: bool, p: &Palette) -> Stateful<Div> {
+    let p2 = *p;
     h_flex()
         .id(id)
-        .h(px(34.))
-        .pl(px(9.))
-        .pr(px(14.))
-        .gap(px(8.))
-        .rounded(px(17.))
+        .h(CONTROL)
+        .pl(dp(8.))
+        .pr(dp(12.))
+        .gap(dp(8.))
+        .rounded_full()
+        .text_size(CONTROL_TEXT)
         .cursor_pointer()
-        .border(px(if chosen { 2. } else { 1. }))
-        .border_color(if chosen { p.accent } else { p.line_strong })
-        .when(chosen, |d| d.bg(p.accent_soft))
-        .when(!chosen, |d| d.hover(|s| s.bg(p.surface_2)))
-        .child(div().size(px(16.)).rounded(px(8.)).border_1().border_color(gpui_kit::hsla(0., 0., 0., 0.12)).bg(dot))
+        .border_1()
+        .border_color(if chosen { p.accent } else { p.stroke_strong })
+        .bg(if chosen { p.accent_soft } else { p.control })
+        .when(!chosen, |d| d.hover(move |s| s.bg(p2.control_hover)))
+        .role(gpui_kit::Role::RadioButton)
+        .aria_label(label.to_owned())
+        .aria_selected(chosen)
         .child(
             div()
-                .text_size(px(BODY))
-                .font_weight(if chosen { FontWeight::SEMIBOLD } else { FontWeight::MEDIUM })
+                .size(dp(16.))
+                .rounded(dp(8.))
+                .border_1()
+                .border_color(gpui_kit::hsla(0., 0., 0., 0.14))
+                .bg(dot)
+                .flex()
+                .items_center()
+                .justify_center()
+                .when(chosen, |d| d.child(icon(AppIcon::Check, 11., gpui_kit::white()))),
+        )
+        .child(
+            div()
+                .font_weight(if chosen { FontWeight::SEMIBOLD } else { FontWeight::NORMAL })
                 .text_color(if chosen { p.accent_text } else { p.ink })
                 .child(label.to_owned()),
         )
@@ -280,47 +390,61 @@ pub(crate) fn printer_light(size: f32, light: Tone, paper: bool, p: &Palette) ->
     div()
         .relative()
         .flex_none()
-        .size(px(size))
+        .size(dp(size))
         .when(paper, |d| {
-            d.child(svg().path(shape("light-paper.svg")).absolute().inset_0().size(px(size)).text_color(p.paper)).child(
-                svg().path(shape("light-paper-edge.svg")).absolute().inset_0().size(px(size)).text_color(p.line_strong),
+            d.child(svg().path(shape("light-paper.svg")).absolute().inset_0().size(dp(size)).text_color(p.paper)).child(
+                svg()
+                    .path(shape("light-paper-edge.svg"))
+                    .absolute()
+                    .inset_0()
+                    .size(dp(size))
+                    .text_color(p.stroke_strong),
             )
         })
         .child(
             div()
                 .absolute()
-                .left(px(5. * u))
-                .top(px(14. * u))
-                .w(px(30. * u))
-                .h(px(22. * u))
-                .rounded(px(8. * u))
+                .left(dp(5. * u))
+                .top(dp(14. * u))
+                .w(dp(30. * u))
+                .h(dp(22. * u))
+                .rounded(dp(8. * u))
                 .bg(p.ink),
         )
         .child(
             div()
                 .absolute()
-                .left(px(11. * u))
-                .top(px(15.5 * u))
-                .w(px(18. * u))
-                .h(px(2.4 * u))
-                .rounded(px(1.2 * u))
-                .bg(p.surface.opacity(0.55)),
+                .left(dp(11. * u))
+                .top(dp(15.5 * u))
+                .w(dp(18. * u))
+                .h(dp(2.4 * u))
+                .rounded(dp(1.2 * u))
+                .bg(p.window_solid.opacity(0.55)),
         )
         .child(
             div()
                 .absolute()
-                .left(px(25.5 * u))
-                .top(px(26. * u))
-                .size(px(6. * u))
-                .rounded(px(3. * u))
+                .left(dp(25.5 * u))
+                .top(dp(26. * u))
+                .size(dp(6. * u))
+                .rounded(dp(3. * u))
                 .bg(p.light_dot(light)),
         )
 }
 
-/// The header logo: a one-colour version of the chosen app icon on the accent colour.
-pub(crate) fn brand_mark(icon: usize, p: &Palette) -> Div {
+/// The title row's logo: a one-colour version of the chosen app icon on the accent colour.
+pub(crate) fn brand_mark(icon: usize, size: f32, p: &Palette) -> Div {
+    let inner = size * 22. / 28.;
+    let inset = (size - inner) / 2.;
     let layer = |name: &str, color: Hsla| -> AnyElement {
-        svg().path(shape(name)).absolute().left(px(3.)).top(px(3.)).size(px(22.)).text_color(color).into_any_element()
+        svg()
+            .path(shape(name))
+            .absolute()
+            .left(dp(inset))
+            .top(dp(inset))
+            .size(dp(inner))
+            .text_color(color)
+            .into_any_element()
     };
     let layers: Vec<AnyElement> = match icon {
         1 => vec![
@@ -337,54 +461,5 @@ pub(crate) fn brand_mark(icon: usize, p: &Palette) -> Div {
             layer("brand-0-d.svg", p.accent),
         ],
     };
-    div()
-        .relative()
-        .flex_none()
-        .size(px(28.))
-        .rounded(px(8.))
-        .bg(p.accent)
-        .shadow(vec![BoxShadow::new(px(0.), px(1.), p.shadow).blur_radius(px(1.))])
-        .children(layers)
-}
-
-// ---------------------------------------------------------------- overlays
-
-/// A dimmed layer over the window with `card` centred on it; a click on the dimmed part calls
-/// `on_dismiss`.
-pub(crate) fn modal(
-    id: &'static str,
-    card: impl IntoElement,
-    p: &Palette,
-    on_dismiss: impl Fn(&mut Window, &mut App) + 'static,
-) -> Div {
-    div()
-        .absolute()
-        .inset_0()
-        .flex()
-        .items_center()
-        .justify_center()
-        .p(px(16.))
-        .child(
-            div()
-                .id(id)
-                .absolute()
-                .inset_0()
-                .bg(p.scrim)
-                .occlude()
-                .on_click(move |_, window, cx| on_dismiss(window, cx)),
-        )
-        .child(card)
-}
-
-/// The card of a modal: surface, edge, radius and a deep shadow.
-pub(crate) fn modal_card(p: &Palette) -> Div {
-    v_flex()
-        .relative()
-        .occlude()
-        .bg(p.surface)
-        .border_1()
-        .border_color(p.line)
-        .rounded(px(14.))
-        .overflow_hidden()
-        .shadow(vec![BoxShadow::new(px(0.), px(20.), gpui_kit::hsla(0., 0., 0., 0.35)).blur_radius(px(30.))])
+    div().relative().flex_none().size(dp(size)).rounded(dp(size * 0.27)).bg(p.accent).children(layers)
 }
