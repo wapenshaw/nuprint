@@ -413,6 +413,8 @@ jobs:
     needs: publish
     if: always() && needs.publish.result == 'success'
     uses: ./.github/workflows/site.yml
+    with:
+      deploy: true
     permissions:
       contents: read
     secrets:

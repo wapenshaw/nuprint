@@ -1,10 +1,11 @@
 name: Site
 
 # Builds nuprint.app (site/) and deploys it to Cloudflare as a static-assets Worker.
-# It runs when site/ changes on master or by hand, and release.yml calls it once a release is
-# published, so the download links, the changelog, the user guide and the app's icon
-# and screenshot move to the new version only after its installers are up. The pages
-# name the latest published release; a draft never counts.
+# release.yml calls it once a release is published, so the pages, the download links, the
+# changelog, the user guide and the app's icon and screenshot move to the new version
+# together, and only after its installers are up. A change to site/ on master is only
+# built, to find mistakes before the release; it goes live with the next one, or with a
+# run by hand. The pages name the latest published release; a draft never counts.
 on:
   push:
     branches: [master]
@@ -12,7 +13,16 @@ on:
       - "site/**"
       - ".github/workflows/site.yml"
   workflow_dispatch:
+    inputs:
+      deploy:
+        description: "Deploy the site; without it, only build"
+        type: boolean
+        default: true
   workflow_call:
+    inputs:
+      deploy:
+        type: boolean
+        required: true
     secrets:
       CLOUDFLARE_API_TOKEN:
         required: true
@@ -59,7 +69,9 @@ jobs:
           git fetch --no-tags --depth=1 origin "refs/tags/$NUPRINT_TAG:refs/tags/$NUPRINT_TAG"
           npm run build
 
+      # A push has no inputs, so it stops here.
       - name: Deploy
+        if: inputs.deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
