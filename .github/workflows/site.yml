@@ -26,6 +26,8 @@ jobs:
   deploy:
     name: Build & deploy nuprint.app
     runs-on: ubuntu-latest
+    env:
+      ASTRO_TELEMETRY_DISABLED: 1
     # One deploy at a time; a newer one waits rather than cancelling a deploy halfway.
     concurrency:
       group: site-deploy

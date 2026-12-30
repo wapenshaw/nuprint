@@ -1,0 +1,16 @@
+---
+// One download, drawn as a ticket.
+interface Props {
+  href: string;
+  name: string;
+  detail: string;
+  /** Shows a shopping bag instead of the download arrow. */
+  store?: boolean;
+}
+const { href, name, detail, store } = Astro.props;
+---
+<a class="ticket lift" href={href}>
+<span class="ticket-stub"></span>
+<span class="ticket-main"><span class="ticket-name">{name}</span><span class="ticket-file">{detail}</span></span>
+<span class="ticket-icon"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{store ? <><path d="M4.5 8h15l-1.2 12H5.7z"/><path d="M9 11V6.5a3 3 0 0 1 6 0V11"/></> : <path d="M12 4v12M6 11l6 6 6-6M5 20h14"/>}</svg></span>
+</a>

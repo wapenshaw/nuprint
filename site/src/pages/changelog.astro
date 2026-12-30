@@ -1,0 +1,20 @@
+---
+import Release from "../components/Release.astro";
+import Page from "../layouts/Page.astro";
+import { notes, published, tag } from "../lib/release";
+---
+<Page
+  title="Changelog · NuPrint"
+  path="/changelog"
+  description="What changed in each NuPrint release, newest first: new features, bug fixes and performance work."
+  shareTitle="NuPrint changelog"
+  shareDescription="What changed in each NuPrint release."
+>
+<main class="changelog">
+<div class="section-head">
+<h1>Changelog</h1>
+<p class="section-note">What changed in each release. The latest is <a href={notes}>{tag}</a>.</p>
+</div>
+{published.map((release) => <Release {...release} />)}
+</main>
+</Page>

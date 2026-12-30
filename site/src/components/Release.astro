@@ -1,0 +1,18 @@
+---
+// One release in the changelog.
+import { marked } from "marked";
+import { type Release, repoUrl } from "../lib/release";
+
+type Props = Release;
+const { version, date, body } = Astro.props;
+const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(
+  new Date(`${date}T00:00:00Z`),
+);
+---
+<section class="release" aria-labelledby={`v${version}`}>
+<div class="release-head">
+<h2 id={`v${version}`}><a href={`${repoUrl}/releases/tag/v${version}`}>{version}</a></h2>
+<time datetime={date}>{day}</time>
+</div>
+{body ? <Fragment set:html={marked.parse(body)} /> : <p class="release-empty">Maintenance only: nothing you would notice.</p>}
+</section>

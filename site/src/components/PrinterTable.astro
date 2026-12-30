@@ -1,0 +1,13 @@
+---
+import type { Printer } from "../lib/printers";
+
+interface Props {
+  printers: Printer[];
+}
+---
+<table>
+<thead><tr><th>Printer</th><th>Bluetooth name starts with</th></tr></thead>
+<tbody>
+{Astro.props.printers.map(({ name, prefix }) => <tr><td>{name}</td><td><code>{prefix}</code></td></tr>)}
+</tbody>
+</table>

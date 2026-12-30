@@ -1,18 +1,13 @@
-<!doctype html>
-<html lang="en">
-<head>
-{{HEAD}}
-<title>Privacy · NuPrint</title>
-<meta name="description" content="What NuPrint keeps on your computer, what it sends, and what this website measures.">
-<link rel="canonical" href="https://nuprint.app/privacy">
-<meta property="og:title" content="NuPrint privacy">
-<meta property="og:description" content="What NuPrint keeps on your computer, what it sends, and what this website measures.">
-<meta property="og:url" content="https://nuprint.app/privacy">
-</head>
-<body>
-<div class="wrap">
-{{NAV}}
-
+---
+import Page from "../layouts/Page.astro";
+---
+<Page
+  title="Privacy · NuPrint"
+  path="/privacy"
+  description="What NuPrint keeps on your computer, what it sends, and what this website measures."
+  shareTitle="NuPrint privacy"
+  shareDescription="What NuPrint keeps on your computer, what it sends, and what this website measures."
+>
 <main class="changelog guide">
 <div class="section-head">
 <h1>Privacy</h1>
@@ -47,8 +42,4 @@
 <p>Ask on <a href="https://github.com/wapenshaw/nuprint/issues">GitHub</a>. NuPrint is open source under the MIT licence, so you can also read exactly what it does.</p>
 </section>
 </main>
-
-{{FOOTER}}
-</div>
-</body>
-</html>
+</Page>

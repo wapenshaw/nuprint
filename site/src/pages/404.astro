@@ -1,14 +1,10 @@
-<!doctype html>
-<html lang="en">
-<head>
-{{HEAD}}
-<title>Not found · NuPrint</title>
-<meta name="robots" content="noindex">
-</head>
-<body>
-<div class="wrap">
-{{NAV}}
-
+---
+import Page from "../layouts/Page.astro";
+---
+<Page
+  title="Not found · NuPrint"
+  hidden
+>
 <main class="lost">
 <svg viewBox="200 150 624 720" role="img" aria-label="The printer napping">
 <text class="a-z zz zz-1" x="660" y="420" fill="#E0527A">z</text>
@@ -27,8 +23,4 @@
 <h1>Nothing printed here.</h1>
 <p class="lede">The printer looked everywhere, then had a nap. Try the <a href="/">home page</a> or the <a href="/changelog">changelog</a>.</p>
 </main>
-
-{{FOOTER}}
-</div>
-</body>
-</html>
+</Page>
