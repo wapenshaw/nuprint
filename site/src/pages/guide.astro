@@ -1,0 +1,26 @@
+---
+import Page from "../layouts/Page.astro";
+import { renderGuide } from "../lib/guide";
+import { tag } from "../lib/release";
+
+const guide = renderGuide();
+---
+<Page
+  title="User guide · NuPrint"
+  path="/guide"
+  description="How to install NuPrint on Windows, macOS or Linux, find your printer, print notes, pictures and PDF pages, and fix common problems."
+  shareTitle="NuPrint user guide"
+  shareDescription="How to install NuPrint, print with it, and fix the common problems."
+>
+<main class="changelog guide">
+<div class="section-head">
+<h1>User guide</h1>
+<p class="section-note"><Fragment set:html={guide.intro} /></p>
+</div>
+<p class="meta">For NuPrint {tag}, the version on the download page.</p>
+<nav class="guide-contents" aria-label="On this page">
+{guide.contents.map(({ heading, id }) => <a href={`#${id}`}>{heading}</a>)}
+</nav>
+<Fragment set:html={guide.html} />
+</main>
+</Page>

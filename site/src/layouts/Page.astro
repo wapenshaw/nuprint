@@ -1,0 +1,58 @@
+---
+// Every page: what search engines and link previews read, the menu and the footer.
+import font from "@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-wght-normal.woff2?url";
+import Footer from "../components/Footer.astro";
+import MascotParts from "../components/MascotParts.astro";
+import Nav from "../components/Nav.astro";
+import "../styles/site.css";
+
+interface Props {
+  title: string;
+  description?: string;
+  /** Its address, such as /guide. */
+  path?: string;
+  /** The title and text of link previews. */
+  shareTitle?: string;
+  shareDescription?: string;
+  /** Schema.org data. */
+  data?: object[];
+  /** Keeps the page out of search engines. */
+  hidden?: boolean;
+}
+const { title, description, path, shareTitle, shareDescription, data = [], hidden } = Astro.props;
+const url = path && new URL(path, Astro.site).href;
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{title}</title>
+    {description && <meta name="description" content={description}>}
+    {hidden && <meta name="robots" content="noindex">}
+    {url && <link rel="canonical" href={url}>}
+    <meta name="theme-color" content="#F06F92">
+    <meta property="og:site_name" content="NuPrint">
+    <meta property="og:type" content="website">
+    {shareTitle && <meta property="og:title" content={shareTitle}>}
+    {shareDescription && <meta property="og:description" content={shareDescription}>}
+    {url && <meta property="og:url" content={url}>}
+    <meta property="og:image" content={new URL("/og.png", Astro.site).href}>
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="The NuPrint printer mascot printing a receipt, beside the words: Little prints, straight from your computer.">
+    <meta name="twitter:card" content="summary_large_image">
+    <link rel="icon" href="/icon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+    <link rel="preload" href={font} as="font" type="font/woff2" crossorigin>
+    {data.map((item) => <script is:inline type="application/ld+json" set:html={JSON.stringify(item)} />)}
+  </head>
+  <body>
+    <div class="wrap">
+      <MascotParts />
+      <Nav />
+      <slot />
+      <Footer />
+    </div>
+  </body>
+</html>

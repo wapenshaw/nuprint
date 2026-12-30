@@ -1,0 +1,210 @@
+---
+import Mascot from "../components/Mascot.astro";
+import Shot from "../components/Shot.astro";
+import Ticket from "../components/Ticket.astro";
+import { app, video } from "../data/search";
+import Page from "../layouts/Page.astro";
+import { experimental } from "../lib/printers";
+import { files, notes, store, tag } from "../lib/release";
+---
+<Page
+  title="NuPrint: free thermal printer app for Windows, macOS and Linux"
+  path="/"
+  description="Free thermal printer app for PC, Mac and Linux. Print notes, pictures and PDF pages to a pocket Bluetooth thermal printer. No phone app, no printer driver."
+  shareTitle="NuPrint: little prints, straight from your computer"
+  shareDescription="Little prints, straight from your computer. No phone app, no pairing, no printer driver."
+  data={[app, video]}
+>
+<main>
+<section class="hero" aria-labelledby="title">
+<div class="hero-copy">
+<p class="eyebrow">Bluetooth thermal printing · Windows · macOS · Linux</p>
+<h1 id="title">Little prints, straight from your <em>computer.</em></h1>
+<p class="lede">A free thermal printer app for your PC or Mac. Print notes, pictures and PDF pages to a pocket Bluetooth thermal printer. No phone app, no pairing, no printer driver.</p>
+<div class="actions">
+<a class="store-badge" id="store-badge" href={store}><img src="/store-badge.svg" alt="Download from the Microsoft Store" width="190" height="52"></a>
+<a class="btn" id="primary-download" href={files.windows} data-mac={files.macArm} data-mac-intel={files.macIntel} data-linux={files.linux}><span>Download .exe</span>
+<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12M6 11l6 6 6-6M5 20h14"/></svg></a>
+<a class="text-link" id="other-systems" href="#download">macOS and Linux</a>
+</div>
+<p class="meta">{tag} · free · MIT licensed</p>
+</div>
+
+<div class="hero-art" aria-hidden="true">
+<Mascot />
+</div>
+</section>
+
+<div class="perforation"></div>
+
+<section class="section" id="meet" aria-labelledby="meet-title">
+<div class="section-head">
+<h2 id="meet-title">Meet the printer</h2>
+<p class="section-note">A pocket printer has moods. Here are the four you will see most.</p>
+</div>
+<div class="moods">
+
+<article class="mood lift">
+<div class="mood-stage">
+<svg viewBox="200 150 624 720" role="img" aria-label="The printer looking around for your computer">
+<ellipse cx="512" cy="842" rx="210" ry="16" fill="#4A1426" fill-opacity="0.16"/>
+<g fill="none" stroke="#FFFFFF" stroke-width="22" stroke-linecap="round">
+<path class="a-arc" d="M698.7 330.8A50 50 0 0 1 739.2 371.3"/>
+<path class="a-arc d-1" d="M705.6 291.4A90 90 0 0 1 778.6 364.4"/>
+<path class="a-arc d-2" d="M712.6 252A130 130 0 0 1 818 357.4"/>
+</g>
+<circle cx="690" cy="380" r="16" fill="#FFFFFF"/>
+<g class="a-breathe">
+<use href="#np-shell"/>
+<rect x="362" y="458" width="300" height="26" rx="13" fill="#2A1A1F"/>
+<rect x="356" y="468" width="312" height="14" rx="7" fill="#FFFFFF"/>
+<g class="a-look"><g class="a-blink"><use href="#np-eyes"/></g></g>
+<use href="#np-cheeks"/>
+<ellipse cx="512" cy="686" rx="9" ry="11" fill="#2A1A1F"/>
+</g>
+</svg>
+</div>
+<h3>Looking</h3>
+<p>Find printers scans over Bluetooth LE. There's nothing to pair first.</p>
+</article>
+
+<article class="mood lift">
+<div class="mood-stage">
+<svg viewBox="200 150 624 720" role="img" aria-label="The printer printing a slip">
+<ellipse cx="512" cy="842" rx="210" ry="16" fill="#4A1426" fill-opacity="0.16"/>
+<g class="a-jitter">
+<use href="#np-shell"/>
+<rect x="362" y="458" width="300" height="26" rx="13" fill="#2A1A1F"/>
+<g clip-path="url(#np-slot)"><g class="a-feed"><use href="#np-slip" fill="url(#np-paper)"/><use href="#np-heart" fill="#F0557F"/><rect x="432" y="398" width="160" height="12" rx="6" fill="#E8DADF"/><rect x="452" y="424" width="120" height="12" rx="6" fill="#E8DADF"/></g></g>
+<rect x="356" y="468" width="312" height="14" rx="7" fill="#FFFFFF"/>
+<path d="M404 632Q436 596 468 632M556 632Q588 596 620 632" fill="none" stroke="#2A1A1F" stroke-width="14" stroke-linecap="round"/>
+<use href="#np-cheeks"/>
+<use href="#np-mouth"/>
+</g>
+</svg>
+</div>
+<h3>Printing</h3>
+<p>The job goes straight to the printer, row by row, at the pace it asks for.</p>
+</article>
+
+<article class="mood lift">
+<div class="mood-stage">
+<svg viewBox="200 150 624 720" role="img" aria-label="The printer hopping after a job is sent">
+<ellipse class="a-hopshadow" cx="512" cy="842" rx="210" ry="16" fill="#4A1426" fill-opacity="0.16"/>
+<g class="a-heart"><g transform="translate(512 170) scale(0.75) translate(-512 -327)"><use href="#np-heart" fill="#FFFFFF"/></g></g>
+<g class="a-hop">
+<use href="#np-shell"/>
+<rect x="362" y="458" width="300" height="26" rx="13" fill="#2A1A1F"/>
+<g clip-path="url(#np-slot)"><use href="#np-slip" fill="url(#np-paper)"/><use href="#np-heart" fill="#F0557F"/><rect x="432" y="398" width="160" height="12" rx="6" fill="#E8DADF"/><rect x="452" y="424" width="120" height="12" rx="6" fill="#E8DADF"/></g>
+<rect x="356" y="468" width="312" height="14" rx="7" fill="#FFFFFF"/>
+<g class="a-blink"><use href="#np-eyes"/></g>
+<use href="#np-cheeks"/>
+<path d="M494 678Q512 708 530 678Z" fill="#2A1A1F" stroke="#2A1A1F" stroke-width="6" stroke-linejoin="round"/>
+</g>
+</svg>
+</div>
+<h3>Sent!</h3>
+<p>Sent means the printer got every byte. The paper has the final word.</p>
+</article>
+
+<article class="mood lift">
+<div class="mood-stage">
+<svg viewBox="200 150 624 720" role="img" aria-label="The printer napping">
+<ellipse cx="512" cy="842" rx="210" ry="16" fill="#4A1426" fill-opacity="0.16"/>
+<text class="a-z zz zz-1" x="660" y="420" fill="#FFFFFF">z</text>
+<text class="a-z zz zz-2" x="660" y="420" fill="#FFFFFF">z</text>
+<text class="a-z zz zz-3" x="660" y="420" fill="#FFFFFF">Z</text>
+<g class="a-snore">
+<use href="#np-shell"/>
+<rect x="362" y="458" width="300" height="26" rx="13" fill="#2A1A1F"/>
+<rect x="356" y="468" width="312" height="14" rx="7" fill="#FFFFFF"/>
+<path d="M404 618Q436 642 468 618M556 618Q588 642 620 618" fill="none" stroke="#2A1A1F" stroke-width="11" stroke-linecap="round"/>
+<use href="#np-cheeks"/>
+<path d="M502 684Q512 691 522 684" fill="none" stroke="#2A1A1F" stroke-width="7" stroke-linecap="round"/>
+</g>
+</svg>
+</div>
+<h3>Napping</h3>
+<p>Nothing in the queue. Quit any time: waiting jobs are still there after a restart.</p>
+</article>
+
+</div>
+</section>
+
+<section class="section" id="demo" aria-labelledby="demo-title">
+<div class="section-head">
+<h2 id="demo-title">See it print</h2>
+<p class="section-note">A 30-second demo: write a note, check the preview, press Print, and watch the paper come out.</p>
+</div>
+<a class="demo lift" href="https://youtu.be/3epwBCVY-1Y" target="_blank" rel="noopener">
+<img src="/demo-poster.jpg" alt="NuPrint demo video: a pocket thermal printer pushing out a note that reads Thank you" width="1280" height="720" loading="lazy">
+<span class="demo-play"><span class="demo-play-icon" aria-hidden="true"></span><span class="demo-play-label">Watch on YouTube</span></span>
+</a>
+</section>
+
+<section class="section" id="app" aria-labelledby="app-title">
+<div class="section-head">
+<h2 id="app-title">Meet the app</h2>
+<p class="section-note">Choose what to print on the left and watch the paper on the right. The preview is the exact dots the printer will heat.</p>
+</div>
+<div class="shots">
+
+<Shot file="app-text.png" alt="NuPrint with a short note typed in, and its paper preview showing the note with a large heading" name="Notes">Type a note and start a line with # to make it a heading. The app says how much paper it will use.</Shot>
+
+<Shot file="app-picture.png" alt="NuPrint with a picture open, its paper preview showing the picture as printer dots" name="Pictures">Open a photo or a drawing, pick a tone, and see every dot before it prints. PDF pages work the same way.</Shot>
+
+<Shot file="setup-guide.png" alt="NuPrint's setup guide on its Find it step, with an SC03h found nearby and saved" name="Setting up">A four-step guide finds your printer, saves it and checks it. Nothing prints until you press Print.</Shot>
+
+<Shot file="command-palette.png" alt="NuPrint's command search open over the Print page, matching darkness and theme commands" name="Search">Press Ctrl+K and type: every page, action, printer and setting is a few letters away.</Shot>
+
+<Shot file="settings-printers.png" alt="NuPrint's printer settings with a saved SC03h, and the same printer found nearby with its signal strength" name="Printers">Find printers lists the ones nearby with their signal. Check connection asks a printer how it's doing without using paper.</Shot>
+
+<Shot file="inspect-printer.png" alt="NuPrint's Inspect window with an SC03h's Bluetooth services, and the card for its print data characteristic" name="Under the hood">Inspect shows a printer's Bluetooth services. Hover over one to see what it's for, handy when you report a new model.</Shot>
+
+<Shot file="settings-statistics.png" alt="NuPrint's statistics with paper used per day and a chart of jobs by outcome" name="Statistics">Paper used per day and how your jobs ended, drawn from your own queue and never sent anywhere.</Shot>
+
+<Shot file="settings-appearance.png" alt="NuPrint's appearance settings with accent colours and app icons" name="Your colours">Light or dark, five accent colours, and four app icons, the little printer included.</Shot>
+
+</div>
+</section>
+
+<section class="section download" id="download" aria-labelledby="download-title">
+<div class="section-head">
+<h2 id="download-title">Take a ticket</h2>
+<p class="section-note">Pick your system. On Windows, the Microsoft Store copy is signed and updates itself. The .exe installer needs no admin rights and, like the other downloads, checks for updates in Settings › Updates when you ask.</p>
+</div>
+<div class="tickets">
+<Ticket href={store} name="Microsoft Store" detail="Windows 10 and 11 · signed, updates itself" store />
+<Ticket href={files.windows} name="Windows" detail="10 and 11 · .exe installer" />
+<Ticket href={files.macArm} name="macOS, Apple silicon" detail="macOS 14 or later · .dmg" />
+<Ticket href={files.macIntel} name="macOS, Intel" detail="macOS 14 or later · .dmg" />
+<Ticket href={files.deb} name="Debian and Ubuntu" detail="64-bit · .deb package" />
+{files.rpm && <Ticket href={files.rpm} name="Fedora and openSUSE" detail="64-bit · .rpm package" />}
+{files.appImage && <Ticket href={files.appImage} name="Any Linux" detail="64-bit · AppImage" />}
+</div>
+<p class="printers"><span class="tag">PRINTERS</span><span>Tested with the lowercase <strong>SC03h</strong>, with {experimental.length} more models offered as experimental. <a href="/printers">See every supported printer</a>.</span></p>
+<p class="meta">All release packages and SHA256SUMS are on the <a href={notes}>{tag} release page</a>.</p>
+</section>
+
+<section class="section" id="faq" aria-labelledby="faq-title">
+<div class="section-head">
+<h2 id="faq-title">Questions</h2>
+</div>
+<div class="faq">
+<h3>Is there a thermal printer app for PC that doesn't need a phone?</h3>
+<p>Yes. NuPrint runs on Windows, macOS and Linux and talks to the printer over Bluetooth straight from your computer. You don't install the printer's phone app, and you don't pair the printer first.</p>
+<h3>Which thermal printers does it work with?</h3>
+<p>The ZEITEL SC03h is tested, and {experimental.length} more pocket Bluetooth models are offered as experimental. The <a href="/printers">printers page</a> lists each one with the Bluetooth name it shows.</p>
+<h3>Is it free?</h3>
+<p>Yes. NuPrint is free and MIT licensed, with no account, no ads and no tracking.</p>
+<h3>Can I print PDFs and photos, not just text?</h3>
+<p>Yes. It prints notes with headings, pictures and single PDF pages, and shows the exact dots before anything uses paper.</p>
+<h3>Does it work on my system?</h3>
+<p>Windows 10 and 11 (<a href="/windows">Windows guide</a>), macOS 14 or later on Apple silicon and Intel (<a href="/macos">Mac guide</a>) and 64-bit Linux with BlueZ 5.80 or newer (<a href="/linux">Linux guide</a>).</p>
+</div>
+</section>
+</main>
+<script>
+  import "../scripts/download.js";
+</script>
+</Page>

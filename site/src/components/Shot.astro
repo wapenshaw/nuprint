@@ -1,0 +1,20 @@
+---
+// A screenshot of the app with a name and a line about it. A release without the picture leaves it out.
+import { homeScreenshots, pngSize, screenshot } from "../lib/pictures";
+
+interface Props {
+  file: string;
+  alt: string;
+  name: string;
+}
+const { file, alt, name } = Astro.props;
+if (!homeScreenshots.includes(file)) throw new Error(`Add ${file} to homeScreenshots in src/lib/pictures.ts`);
+const png = screenshot(file);
+---
+{png && (
+<article class="shot lift">
+<div class="shot-stage"><img src={`/images/${file}`} {...pngSize(png)} alt={alt} loading="lazy"></div>
+<h3>{name}</h3>
+<p><slot /></p>
+</article>
+)}
