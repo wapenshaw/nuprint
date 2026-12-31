@@ -13,7 +13,7 @@ The Store copy is in winget because it's in the Store; nothing else is needed.
 
 ## The installer package
 
-`Wapenshaw.NuPrint` lives in [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) under `manifests/w/Wapenshaw/NuPrint`. It describes the per-user Nullsoft installer: no admin rights, product code `NuPrint`, installed to `%LocalAppData%\NuPrint`. The first version was submitted by hand in [microsoft/winget-pkgs#468275](https://github.com/microsoft/winget-pkgs/pull/468275), opened for 1.4.0 and moved to 1.6.0 while it waited for review. The package becomes installable once a moderator merges it.
+`Wapenshaw.NuPrint` lives in [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) under `manifests/w/Wapenshaw/NuPrint`. It describes the per-user Nullsoft installer: no admin rights, product code `NuPrint`, installed to `%LocalAppData%\NuPrint`. The first version was submitted by hand in [microsoft/winget-pkgs#468275](https://github.com/microsoft/winget-pkgs/pull/468275), opened for 1.4.0 and moved to 1.6.2, the first version that starts without the Visual C++ runtime, after a reviewer asked for that. Until it is merged, the release workflow's winget job fails with "does not exist in microsoft/winget-pkgs". The package becomes installable once a moderator merges it.
 
 ## Each release
 
