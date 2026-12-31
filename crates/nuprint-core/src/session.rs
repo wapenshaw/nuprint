@@ -37,6 +37,12 @@ struct LiveState {
     credits_granted: u64,
     /// The largest write the printer said it takes, if it did.
     packet_limit: Option<usize>,
+    /// How often the printer has asked to continue from a packet, and the last one it named.
+    resume: (u64, u16),
+    /// How often the printer has reported a page of packets printed, and the last count.
+    printed: (u64, u16),
+    /// How many handshake replies have arrived, and the last one.
+    handshake: (u64, Vec<u8>),
     device_info: Option<DeviceInfo>,
     stream_open: bool,
 }
@@ -136,7 +142,8 @@ pub struct PrinterSession {
 }
 
 impl PrinterSession {
-    /// Connect, bind the profile's endpoints and subscribe to status notifications.
+    /// Connect, bind the profile's endpoints, subscribe to status notifications and complete the
+    /// driver's handshake, if it has one.
     ///
     /// # Errors
     ///
@@ -144,7 +151,9 @@ impl PrinterSession {
     /// [`ErrorCode::ConnectionFailed`] or [`ErrorCode::Cancelled`]). [`ErrorCode::ServiceMismatch`]
     /// when the device lacks the profile's print service or enough status notification channels.
     /// [`ErrorCode::ConnectionFailed`] when subscribing times out or the link reports a write size of
-    /// zero. The link is disconnected again after any failure.
+    /// zero. For a handshake, [`ErrorCode::StatusTimeout`] when the printer does not answer and
+    /// [`ErrorCode::ServiceMismatch`] when it refuses. The link is disconnected again after any
+    /// failure.
     pub async fn open(
         transport: &dyn Transport,
         resolved: &ResolvedProfile,
@@ -157,7 +166,13 @@ impl PrinterSession {
         // first, where dropping the attempt could leave a half-open connection behind.
         let link = transport.connect(backend_id, Duration::from_millis(t.connect_ms), cancel).await?;
         match Self::bind(link, resolved, log.clone(), cancel).await {
-            Ok(session) => Ok(session),
+            Ok(mut session) => match session.shake_hands(cancel).await {
+                Ok(()) => Ok(session),
+                Err(error) => {
+                    session.close().await;
+                    Err(error)
+                }
+            },
             Err((link, error)) => {
                 let _ = tokio::time::timeout(Duration::from_millis(t.disconnect_ms), link.disconnect()).await;
                 Err(error)
@@ -221,6 +236,9 @@ impl PrinterSession {
             writable: true,
             credits_granted: 0,
             packet_limit: None,
+            resume: (0, 0),
+            printed: (0, 0),
+            handshake: (0, Vec::new()),
             device_info: None,
             stream_open: true,
         });
@@ -248,6 +266,38 @@ impl PrinterSession {
             print_bytes_in_flight: 0,
             credits_spent: 0,
         })
+    }
+
+    /// Complete the driver's handshake. Nothing prints during one.
+    async fn shake_hands(&mut self, cancel: &CancellationToken) -> AppResult<()> {
+        let Some(mut handshake) = self.resolved.driver.handshake(*uuid::Uuid::new_v4().as_bytes()) else {
+            return Ok(());
+        };
+        let timeout = self.resolved.driver.status_timeout();
+        let mut next = Some(handshake.start());
+        while let Some(frame) = next {
+            let seen = self.state.borrow().handshake.0;
+            self.send(&frame, None, cancel, &mut |_| {}).await?;
+            let mut state = self.state.clone();
+            let answered = tokio::time::timeout(timeout, state.wait_for(|s| s.handshake.0 > seen || !s.stream_open));
+            let reply = match cancellable(cancel, answered).await? {
+                Ok(Ok(s)) if s.handshake.0 > seen => s.handshake.1.clone(),
+                _ => {
+                    return Err(AppError::new(
+                        ErrorCode::StatusTimeout,
+                        "Connected, but the printer did not answer. Switch it off and on and close other printer apps.",
+                    ));
+                }
+            };
+            next = handshake.answer(&reply).map_err(|e| {
+                AppError::new(
+                    ErrorCode::ServiceMismatch,
+                    format!("This device does not work like the {}.", self.resolved.profile.display_name),
+                )
+                .with_detail(e.to_string())
+            })?;
+        }
+        Ok(())
     }
 
     pub fn services(&self) -> &[ServiceInfo] {
@@ -323,6 +373,106 @@ impl PrinterSession {
         }
     }
 
+    /// One Bluetooth write, bounded and cancellable.
+    async fn write(&self, data: &[u8], cancel: &CancellationToken) -> AppResult<()> {
+        let timeout = Duration::from_millis(self.resolved.profile.transport.timeouts.write_ms);
+        let write = self.link.write(self.bound.write, data, self.bound.write_mode);
+        match cancellable(cancel, tokio::time::timeout(timeout, write)).await? {
+            Ok(result) => Ok(result?),
+            Err(_) => Err(AppError::new(ErrorCode::ConnectionFailed, "Bluetooth write timed out")),
+        }
+    }
+
+    /// Refuse a plan whose packets this connection would split: the printer takes only whole ones.
+    fn check_packet_size(&self, plan: &ExchangePlan) -> AppResult<()> {
+        let limit = self.resolved.profile.transport.max_chunk_bytes.min(self.max_write_len());
+        for step in &plan.steps {
+            if let PlanStep::SendPackets { packet_len, .. } = step
+                && *packet_len > limit
+            {
+                return Err(AppError::new(
+                    ErrorCode::ConnectionFailed,
+                    format!(
+                        "This Bluetooth connection carries {limit} bytes at a time, but the printer needs {packet_len}."
+                    ),
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// Send numbered packets, going back whenever the printer asks for earlier ones again, until it
+    /// reports that it has printed them all.
+    async fn send_packets(
+        &mut self,
+        bytes: &[u8],
+        packet_len: usize,
+        PrintData { sent_before, total }: PrintData,
+        cancel: &CancellationToken,
+        on_event: &mut (dyn FnMut(SessionEvent) + Send),
+    ) -> AppResult<()> {
+        let delay = Duration::from_millis(self.resolved.profile.transport.pacing.chunk_delay_ms);
+        let stall = Duration::from_millis(self.resolved.profile.transport.timeouts.flow_pause_ms);
+        let packets: Vec<&[u8]> = bytes.chunks(packet_len).collect();
+        let submitted_before = self.print_bytes_submitted;
+        let (mut resumes, pages) = {
+            let state = self.state.borrow();
+            (state.resume.0, state.printed.0)
+        };
+        let mut next = 0;
+        loop {
+            self.check_faults(cancel).await?;
+            let all_sent = next == packets.len();
+            let mut state = self.state.clone();
+            let wake = state.wait_for(|s| {
+                !s.stream_open
+                    || s.printed.0 > pages
+                    || s.resume.0 > resumes
+                    || (s.writable && !all_sent)
+                    || s.status.as_ref().is_some_and(|status| status.blocking_fault().is_some())
+            });
+            let (writable, resume, printed) = match cancellable(cancel, tokio::time::timeout(stall, wake)).await? {
+                Ok(Ok(s)) => (s.writable, s.resume, s.printed),
+                Ok(Err(_)) => return Err(AppError::from(nuprint_transport::TransportError::Disconnected)),
+                Err(_) => {
+                    return Err(AppError::new(
+                        ErrorCode::BufferTimeout,
+                        format!("The printer stopped responding for {} seconds; transfer stopped.", stall.as_secs()),
+                    ));
+                }
+            };
+            if printed.0 > pages {
+                if all_sent && usize::from(printed.1) == packets.len() {
+                    return Ok(());
+                }
+                return Err(AppError::new(
+                    ErrorCode::OutcomeUncertain,
+                    "The printer finished before it had the whole page. Check the paper before retrying.",
+                ));
+            }
+            if resume.0 > resumes {
+                resumes = resume.0;
+                // Never ahead: skipping packets would lose rows.
+                next = next.min(usize::from(resume.1));
+                continue;
+            }
+            if all_sent || !writable {
+                // Woken by a fault or a closed connection, which the check above reports.
+                continue;
+            }
+            self.print_bytes_in_flight = packets[next].len();
+            self.write(packets[next], cancel).await?;
+            self.print_bytes_in_flight = 0;
+            next += 1;
+            let sent = next * packet_len;
+            if submitted_before + sent > self.print_bytes_submitted {
+                self.print_bytes_submitted = submitted_before + sent;
+                on_event(SessionEvent::Progress { sent: sent_before + sent, total });
+            }
+            sleep(cancel, delay).await?;
+        }
+    }
+
     /// Write `data` in paced chunks. `print` enables fault gating and byte accounting.
     async fn send(
         &mut self,
@@ -332,7 +482,6 @@ impl PrinterSession {
         on_event: &mut (dyn FnMut(SessionEvent) + Send),
     ) -> AppResult<()> {
         let pacing = self.resolved.profile.transport.pacing.clone();
-        let write_timeout = Duration::from_millis(self.resolved.profile.transport.timeouts.write_ms);
         let needs_credit = match self.resolved.driver.flow_control() {
             FlowControl::PauseResume => false,
             FlowControl::Credits { free_command_bytes } => data.len() > free_command_bytes,
@@ -358,12 +507,7 @@ impl PrinterSession {
             if self.state.borrow().credits_granted > self.credits_spent {
                 self.credits_spent += 1;
             }
-            let write = self.link.write(self.bound.write, &data[offset..end], self.bound.write_mode);
-            match cancellable(cancel, tokio::time::timeout(write_timeout, write)).await? {
-                Ok(Ok(())) => {}
-                Ok(Err(e)) => return Err(e.into()),
-                Err(_) => return Err(AppError::new(ErrorCode::ConnectionFailed, "Bluetooth write timed out")),
-            }
+            self.write(&data[offset..end], cancel).await?;
             if let Some(PrintData { sent_before, total }) = print {
                 self.print_bytes_in_flight = 0;
                 self.print_bytes_submitted += end - offset;
@@ -379,7 +523,7 @@ impl PrinterSession {
         Ok(())
     }
 
-    /// Send the profile's status query and require a fresh, valid reply.
+    /// Send the profile's status query, if its printer needs one, and require a fresh, valid report.
     ///
     /// # Errors
     ///
@@ -415,17 +559,19 @@ impl PrinterSession {
     ///
     /// [`ErrorCode::Cancelled`] when `cancel` fires, a printer fault code (paper out, cover open,
     /// overheated, low power or busy) from a status check or between chunks,
-    /// [`ErrorCode::BufferTimeout`] when flow control stays paused too long,
+    /// [`ErrorCode::ConnectionFailed`] when the connection's writes are too small for the printer's
+    /// packets, [`ErrorCode::BufferTimeout`] when flow control stays paused too long,
     /// [`ErrorCode::StatusTimeout`] when a status query goes unanswered,
     /// [`ErrorCode::OutcomeUncertain`] when the printer is not ready again by the end of a
-    /// ready wait, and transport failures such as a disconnect or write timeout. A plan is never
-    /// replayed after an error.
+    /// ready wait or ends a page early, and transport failures such as a disconnect or write
+    /// timeout. A plan is never replayed after an error.
     pub async fn execute(
         &mut self,
         plan: &ExchangePlan,
         cancel: &CancellationToken,
         on_event: &mut (dyn FnMut(SessionEvent) + Send),
     ) -> AppResult<()> {
+        self.check_packet_size(plan)?;
         let mut page = PrintData { sent_before: 0, total: plan.print_bytes() };
         for step in &plan.steps {
             match step {
@@ -444,6 +590,10 @@ impl PrinterSession {
                         (self.log)(LogLevel::Info, format!("Sending {} bytes of print data", page.total));
                     }
                     self.send(bytes, Some(page), cancel, on_event).await?;
+                    page.sent_before += bytes.len();
+                }
+                PlanStep::SendPackets { bytes, packet_len } => {
+                    self.send_packets(bytes, *packet_len, page, cancel, on_event).await?;
                     page.sent_before += bytes.len();
                 }
                 PlanStep::Settle(duration) => {
@@ -523,7 +673,13 @@ async fn pump(
     log: LogFn,
 ) {
     while let Some(notification) = notifications.recv().await {
-        let hex = hex::encode(&notification.data);
+        let events = decoders.get_mut(&notification.endpoint).map(|d| d.feed(&notification.data)).unwrap_or_default();
+        let hex = if events.iter().any(|event| matches!(event, ProtocolEvent::Handshake(_))) {
+            // Logs and diagnostics must not carry the printer's address, which these can hold.
+            format!("{}… (handshake)", hex::encode(notification.data.get(..2).unwrap_or_default()))
+        } else {
+            hex::encode(&notification.data)
+        };
         {
             let mut raw = raw.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             if raw.len() >= MAX_RAW_NOTIFICATIONS {
@@ -532,8 +688,7 @@ async fn pump(
             raw.push(format!("{}: {hex}", notification.endpoint.characteristic));
         }
         log(LogLevel::Debug, format!("RX {}: {hex}", &notification.endpoint.characteristic.to_string()[4..8]));
-        let Some(decoder) = decoders.get_mut(&notification.endpoint) else { continue };
-        for event in decoder.feed(&notification.data) {
+        for event in events {
             match event {
                 ProtocolEvent::FlowPause => {
                     log(LogLevel::Info, "Printer buffer full; pausing transfer".into());
@@ -547,8 +702,27 @@ async fn pump(
                     log(LogLevel::Debug, format!("Printer takes at most {bytes} bytes per write"));
                     state.send_modify(|s| s.packet_limit = Some(usize::from(bytes)));
                 }
+                ProtocolEvent::ResumeFrom(index) => state.send_modify(|s| {
+                    s.resume = (s.resume.0 + 1, index);
+                    s.writable = true;
+                }),
+                ProtocolEvent::PacketsPrinted(count) => {
+                    log(LogLevel::Info, format!("Printer finished {count} packets"));
+                    state.send_modify(|s| {
+                        s.printed = (s.printed.0 + 1, count);
+                        // The buffer is empty, even if the printer paused near the end of the page
+                        // and had no packet left to ask for.
+                        s.writable = true;
+                    });
+                }
+                ProtocolEvent::Handshake(reply) => {
+                    state.send_modify(|s| s.handshake = (s.handshake.0 + 1, reply));
+                }
                 ProtocolEvent::Status(report) => {
-                    log(LogLevel::Info, format!("Printer: {}", report.text()));
+                    // Some printers report every two seconds; only news is worth a visible line.
+                    let news = state.borrow().status.as_ref().is_none_or(|last| last.flags != report.flags);
+                    let level = if news { LogLevel::Info } else { LogLevel::Debug };
+                    log(level, format!("Printer: {}", report.text()));
                     state.send_modify(|s| {
                         s.status = Some(report);
                         s.status_seq += 1;

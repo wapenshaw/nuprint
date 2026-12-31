@@ -10,10 +10,11 @@ NuPrint is a Rust desktop app built with GPUI, plus the `nuprint` CLI, for Windo
 | [Building from source](building.md) | Requirements, desktop and CLI builds, checks, packaging and the repository layout | Implemented |
 | [Product specification](app-spec.md) | Cross-platform scope, screens, workflows, milestones and acceptance criteria | V1 scope partly implemented; see validation |
 | [Rust desktop specification](rust-desktop-spec.md) | GPUI host and service boundaries, workspace, OS requirements, data paths and release contracts | Windows development build exercised; release packaging, upgrades, updater installation, macOS and Linux unverified |
-| [Printer support architecture](printer-support.md) | Transport/protocol/profile boundaries, discovery, capabilities and new-model acceptance | Implemented for two protocols: SC03h verified, 38 experimental profiles |
+| [Printer support architecture](printer-support.md) | Transport/protocol/profile boundaries, discovery, capabilities and new-model acceptance | Implemented for three protocols: SC03h verified, 39 experimental profiles |
 | [Technical specification](technical-spec.md) | Python baseline and the Rust persistence/render/job-state contracts | Implemented + remaining proposals |
 | [Printer protocol](protocol.md) | Model-specific wire format, GATT endpoints, packet samples and evidence | APK-derived + one-unit hardware verification |
 | [LuckPrinter protocol](luckprinter-protocol.md) | Commands, flow control, sources and hardware checks for the Lidl Tronic / SilverCrest 5890, Luck Jingle S1, Seznik MiniX and Crafts & Co 3128 | Implemented; not tested on hardware by NuPrint |
+| [Thermo Printer protocol](thermo-printer-protocol.md) | Telling the two Lidl pocket printers apart, and the handshake, commands, sources and hardware checks for the newer one (IAN 558978) | Implemented; not tested on hardware by NuPrint |
 | [APK printer catalog](apk-printer-models.md) | Model names, prefixes, dimensions and app-list membership from the supplied APK | Research candidates; SC03h only verified |
 | [Printer interaction](printer-interaction.md) | Exact connection/print commands (Rust CLI), Python PoC API and troubleshooting | Implemented |
 | [Microsoft Store](microsoft-store.md) | The Store package, its identity, automatic and manual release submission, and the listing text | Published (v1.4.0); automatic submission configured, not yet run on a release |

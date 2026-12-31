@@ -23,7 +23,7 @@ No account, subscription or network connection is required for normal editing an
 | Saved printer choice, preferences | Implemented | Continue platform and migration validation |
 | Durable queue and job history | Implemented | Preserve safe restart and uncertainty behavior |
 | Templates, QR/barcodes, reusable designs | Not implemented | M3 |
-| Multiple model/protocol profiles | SC03h verified protocol with 34 experimental profiles, and a second protocol with four | M4: verify another physical model and extension acceptance |
+| Multiple model/protocol profiles | SC03h verified protocol with 34 experimental profiles, a second protocol with four and a third with one | M4: verify another physical model and extension acceptance |
 | Gap-sensing die-cut labels | Not implemented | Profile-specific feature after hardware evidence |
 
 ## Primary workflows
