@@ -72,7 +72,7 @@ When a newer release exists, the Updates page shows what changed. On Windows and
 
 A Microsoft Store copy is updated by the Store. Its Updates page says so, and it does not check GitHub for updates. It keeps separate data in its package's `LocalState` folder; Windows removes that data when the app is uninstalled.
 
-The updater and in-place upgrade behavior have not yet been verified for the current desktop app. To update an earlier installation until that path is verified, use the new release's installer.
+In-place updates have been checked on Windows, from 1.6.0 to 1.6.1, but not yet on macOS. If the Windows installer says it can't open a file for writing, press **Retry**. The new release's installer also updates an existing installation.
 
 ## Diagnostics and the log
 

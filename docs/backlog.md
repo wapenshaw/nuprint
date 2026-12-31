@@ -139,7 +139,7 @@ The Rust skill's rule is "don't guess, measure": profile a release build before 
 
 ## Packaging and distribution
 
-- **P2 · Notarization and install validation.** Windows files are signed from the release after 1.6.0 on ([certificate](code-signing.md#windows-certificate)); the certificate expires on 2027-12-31. macOS packages are ad hoc signed, not notarized. Plan notarization work together with install/upgrade verification. The current desktop app's release packages, in-place upgrades and updater installation remain unverified; see [validation](validation.md) and [the code signing policy](code-signing.md#updates).
+- **P2 · Notarization and install validation.** Windows files are signed from the release after 1.6.0 on ([certificate](code-signing.md#windows-certificate)); the certificate expires on 2027-12-31. macOS packages are ad hoc signed, not notarized. Plan notarization work together with install/upgrade verification. In-place updates are verified on Windows only, and the macOS and Linux packages have not been installed; see [validation](validation.md) and [the code signing policy](code-signing.md#updates).
 - **P3 · A Fedora COPR repository** (2026-10-31). GNOME Software shows a downloaded `.rpm` as `nu-print` with a generic icon. Observed on Fedora 44; GNOME Software 50.4's source confirms that for a local package it reads only the rpm header (name, summary, description) and skips the AppStream metadata and icons inside. Only a repository that publishes an AppStream catalog changes that. A COPR project would build the rpm, publish that catalog and deliver updates through dnf, so NuPrint would appear in GNOME Software with its name and icon once someone runs `dnf copr enable`. Flathub would reach every distribution but needs a Flatpak manifest with Bluetooth and BlueZ D-Bus access and Flathub's review.
 
 ## Reviewed and already consistent with the skills
@@ -185,6 +185,7 @@ Recorded so later reviews don't repeat this work:
 ## Desktop app
 
 - **P2 · macOS Dock icon follows the selected app icon.** The icon choice currently changes only the in-app logo; implement and verify the corresponding Dock icon update on macOS.
-- **P1 · Verify release and upgrade paths.** Install and launch each release package, test upgrades from existing installations, and verify signed in-place updates on Windows and macOS. Confirm Linux opens the release page and test the Store package separately.
+- **P1 · Start without the Visual C++ runtime.** `nuprint-desktop.exe` needs `VCRUNTIME140.dll`, so NuPrint does not start on a Windows PC without Microsoft's Visual C++ runtime. A winget reviewer reported it for 1.6.0, and 1.6.1 has the same dependency.
+- **P1 · Verify release and upgrade paths.** Windows is checked from 1.6.0 to 1.6.1; one update in five needed **Retry** because `nuprint-desktop.exe` was in use ([validation](validation.md)). Install and launch each release package, test upgrades from existing installations, and verify signed in-place updates on Windows and macOS. Confirm Linux opens the release page and test the Store package separately.
 - **P2 · Preserve the shared updater signature pipeline.** CI still uses the pinned Tauri CLI signer only to sign updater artifacts; keep that signer isolated to release signing.
 - The current Windows development build printed a short text job on 2026-12-14, and the owner confirmed the paper output. Release installers, in-place upgrades, updater installation, macOS and Linux remain unverified.
