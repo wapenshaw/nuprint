@@ -39,7 +39,7 @@ webbrowser = "1.2"
 raw-window-handle = "0.6"
 # To tell a Microsoft Store (MSIX) install, which the Store updates and which keeps its own data;
 # the Windows build and accent colour, from the registry; and keeping the window on top.
-windows-sys = { version = "0.61", features = [
+windows-sys = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_Storage_Packaging_Appx",
     "Win32_System_Registry",

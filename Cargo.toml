@@ -36,7 +36,7 @@ nuprint-core = { path = "crates/nuprint-core" }
 
 anyhow = "1.0.105"
 async-trait = "0.1.92"
-btleplug = "=0.13.5"
+btleplug = "=0.13.7"
 clap = { version = "4.6.10", features = ["derive"] }
 cosmic-text = { version = "=0.19.0", default-features = false, features = ["std", "swash", "shape-run-cache"] }
 # The D-Bus binding btleplug's BlueZ backend uses; called directly for the LE bearer btleplug does not expose.
@@ -46,8 +46,8 @@ hex = "0.4.3"
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "bmp", "gif", "webp", "tiff"] }
 # The CoreBluetooth binding btleplug uses; read directly for the permission btleplug does not expose.
 objc2-core-bluetooth = { version = "=0.3.2", default-features = false, features = ["std", "CBManager"] }
-pdfium-render = { version = "=0.9.7", default-features = false, features = ["pdfium_latest", "thread_safe", "image_latest"] }
-rusqlite = { version = "0.43.0", features = ["bundled"] }
+pdfium-render = { version = "=0.9.8", default-features = false, features = ["pdfium_latest", "thread_safe", "image_latest"] }
+rusqlite = { version = "0.44.0", features = ["bundled"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.157"
 sha2 = "0.11.3"
