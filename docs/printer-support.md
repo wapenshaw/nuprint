@@ -1,6 +1,6 @@
 # Supporting multiple Bluetooth printers
 
-Status: implemented for one protocol (`iprint-5178`) with one verified profile (SC03h) and 34 experimental profiles whose vendor-app settings are identical to it (see [the APK catalog](apk-printer-models.md#closest-relatives-of-the-verified-sc03h)); the rest is the proposed contract. Only SC03h has physical evidence. No new model is supported merely because this document names a possible protocol family.
+Status: implemented for two protocols: `iprint-5178`, with one verified profile (SC03h) and 34 experimental profiles whose vendor-app settings are identical to it (see [the APK catalog](apk-printer-models.md#closest-relatives-of-the-verified-sc03h)), and `luckprinter`, with four experimental profiles ([the 5890, the Luck Jingle S1 and siblings](luckprinter-protocol.md)); the rest is the proposed contract. Only SC03h has physical evidence. No new model is supported merely because this document names a possible protocol family.
 
 The [supplied APK catalog](apk-printer-models.md) records 196 static profiles / 187 distinct model strings, their name prefixes, dimensions and iPrint membership. Use it to select and research candidate hardware, not as a ready-to-enable support list.
 
@@ -97,8 +97,9 @@ An owner can tune a saved printer (Printers → Advanced) without waiting for a 
 
   | Area | Limit |
   | --- | --- |
-  | Heat (each darkness level) | A quarter to twice the built-in **normal** heat (SC03h: 1250–10000) |
-  | Speeds, feed scale | `print_speed`, `feed_speed`, `feed_steps_per_mm` at least 1 |
+  | Heat (each darkness level) | `iprint-5178`: a quarter to twice the built-in **normal** heat (SC03h: 1250–10000). `luckprinter`: darkness levels 0–2 |
+  | Speeds, feed scale | `print_speed`, `feed_speed`, `feed_steps_per_mm`, `feed_dots_per_mm` at least 1 |
+  | Raster bands | `luckprinter`: `band_rows` at least 1 |
   | Extra feed | `feed.max_mm` at most 50 |
   | Status and readiness timing | `status_timeout_ms` 500–60000, `ready_poll_ms` at least 100, `ready_deadline_ms` between the poll interval and 10 minutes, `settle_ms` at most 10 minutes |
   | Writes | `max_chunk_bytes` 20–512 (the negotiated write size still lowers it at run time); `chunk_delay_ms` and `boundary_delay_ms` at most 120 s |

@@ -193,7 +193,8 @@ pub(crate) struct AdvancedDialog {
     pub(crate) doc: PrinterProfileDoc,
     pub(crate) base: Option<serde_json::Value>,
     pub(crate) json: Entity<TextareaState>,
-    pub(crate) quick: Vec<Entity<InputState>>,
+    /// The boxes shown, each with its index in `QUICK_FIELDS`.
+    pub(crate) quick: Vec<(usize, Entity<InputState>)>,
     pub(crate) _subscriptions: Vec<Subscription>,
 }
 

@@ -7,9 +7,11 @@
 pub mod bitmap;
 pub mod driver;
 pub mod iprint;
+pub mod luck;
 
 pub use bitmap::{BitmapError, MonoBitmap};
 pub use driver::{
-    CompletionPolicy, Density, DeviceInfo, DiagnosticQuery, ExchangePlan, FeedCapability, NotificationDecoder,
-    PlanStep, PrintRequest, PrinterDriver, ProtocolError, ProtocolEvent, StatusFlag, StatusReport,
+    CompletionPolicy, Density, DeviceInfo, DiagnosticQuery, ExchangePlan, FeedCapability, FlowControl,
+    NotificationDecoder, PlanStep, PrintRequest, PrinterDriver, ProtocolError, ProtocolEvent, StatusFlag, StatusReport,
+    StatusTiming,
 };

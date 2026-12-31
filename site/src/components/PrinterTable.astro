@@ -8,6 +8,8 @@ interface Props {
 <table>
 <thead><tr><th>Printer</th><th>Bluetooth name starts with</th></tr></thead>
 <tbody>
-{Astro.props.printers.map(({ name, prefix }) => <tr><td>{name}</td><td><code>{prefix}</code></td></tr>)}
+{Astro.props.printers.map(({ name, prefixes }) => (
+  <tr><td>{name}</td><td>{prefixes.map((prefix, i) => <>{i > 0 && " or "}<code>{prefix}</code></>)}</td></tr>
+))}
 </tbody>
 </table>

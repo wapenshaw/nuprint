@@ -88,7 +88,8 @@ pub enum PlanStep {
     /// Send the status query and require a fresh, valid, non-blocking, idle report.
     RequireReady { timeout: Duration },
     /// Stream print bytes. The session chunks them, paces, honours flow control and
-    /// checks for blocking faults between chunks. Frames may span chunks.
+    /// checks for blocking faults between chunks. Frames may span chunks, but every step
+    /// starts a write of its own.
     SendPrintData { bytes: Vec<u8> },
     /// Fixed wait (e.g. letting the printer buffer drain).
     Settle(Duration),
@@ -179,12 +180,26 @@ pub enum ProtocolEvent {
     Status(StatusReport),
     FlowPause,
     FlowResume,
+    /// The printer accepts this many more writes; see [`FlowControl::Credits`].
+    FlowCredit(u8),
+    /// The most bytes the printer takes in one write on this connection.
+    PacketLimit(u16),
     DeviceInfo(DeviceInfo),
     /// Valid frame the driver does not interpret; kept for diagnostics.
     Unhandled {
         opcode: u8,
         payload: Vec<u8>,
     },
+}
+
+/// How a printer keeps the sender from overrunning its buffer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FlowControl {
+    /// Send until [`ProtocolEvent::FlowPause`], continue after [`ProtocolEvent::FlowResume`].
+    PauseResume,
+    /// Each write uses up one credit from [`ProtocolEvent::FlowCredit`] and waits for one when
+    /// there are none. Commands of at most `free_command_bytes` are sent without waiting.
+    Credits { free_command_bytes: usize },
 }
 
 /// Reassembles fragmented notifications for one characteristic.
@@ -195,7 +210,8 @@ pub trait NotificationDecoder: Send {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DiagnosticQuery {
     pub name: &'static str,
-    pub bytes: Vec<u8>,
+    /// Sent in order, each as a write of its own.
+    pub writes: Vec<Vec<u8>>,
     /// Best-effort queries do not fail diagnostics when unanswered.
     pub required: bool,
 }
@@ -214,14 +230,75 @@ impl FeedCapability {
     pub fn contains(&self, mm: u16) -> bool {
         (self.min_mm..=self.max_mm).contains(&mm)
     }
+
+    pub(crate) fn check(&self, mm: u16) -> Result<(), ProtocolError> {
+        if self.contains(mm) {
+            Ok(())
+        } else {
+            Err(ProtocolError::FeedOutOfRange { min: self.min_mm, max: self.max_mm })
+        }
+    }
 }
+
+/// Require exactly the profile width and between one row and the profile's maximum height.
+pub(crate) fn check_raster(bitmap: &MonoBitmap, width: u32, max_height: u32) -> Result<(), ProtocolError> {
+    if bitmap.width() != width || !(1..=max_height).contains(&bitmap.height()) {
+        return Err(ProtocolError::InvalidRaster(format!(
+            "Expected a monochrome {width}-dot-wide image, 1–{max_height} rows (got {} × {})",
+            bitmap.width(),
+            bitmap.height()
+        )));
+    }
+    Ok(())
+}
+
+/// How long to wait for status replies and for the printer to drain, from a profile.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StatusTiming {
+    pub status_timeout_ms: u64,
+    pub settle_ms: u64,
+    pub ready_poll_ms: u64,
+    pub ready_deadline_ms: u64,
+}
+
+impl StatusTiming {
+    pub(crate) fn check_edit(&self) -> Result<(), String> {
+        if !(MIN_EDITED_WAIT_MS..=MAX_EDITED_STATUS_WAIT_MS).contains(&self.status_timeout_ms)
+            || self.ready_poll_ms < MIN_EDITED_POLL_MS
+        {
+            return Err(format!(
+                "status_timeout_ms must be {MIN_EDITED_WAIT_MS}–{MAX_EDITED_STATUS_WAIT_MS} and ready_poll_ms at least {MIN_EDITED_POLL_MS}."
+            ));
+        }
+        if self.ready_deadline_ms < self.ready_poll_ms || self.ready_deadline_ms > MAX_EDITED_READY_DEADLINE_MS {
+            return Err(format!("ready_deadline_ms must be from ready_poll_ms up to {MAX_EDITED_READY_DEADLINE_MS}."));
+        }
+        if self.settle_ms > MAX_EDITED_READY_DEADLINE_MS {
+            return Err(format!("settle_ms must be at most {MAX_EDITED_READY_DEADLINE_MS}."));
+        }
+        Ok(())
+    }
+}
+
+/// More than this much extra paper per job is never intended.
+pub(crate) const MAX_EDITED_FEED_MM: u16 = 50;
+/// A status reply cannot arrive faster than this...
+const MIN_EDITED_WAIT_MS: u64 = 500;
+/// ...and one that has not arrived after this long is not coming.
+const MAX_EDITED_STATUS_WAIT_MS: u64 = 60_000;
+/// Polling faster than this only spins.
+const MIN_EDITED_POLL_MS: u64 = 100;
+const MAX_EDITED_READY_DEADLINE_MS: u64 = 600_000;
 
 pub trait PrinterDriver: Send + Sync {
     fn protocol_id(&self) -> &'static str;
     fn protocol_version(&self) -> u32;
     fn new_decoder(&self) -> Box<dyn NotificationDecoder>;
-    /// `None` for write-only models without a status query.
-    fn status_query(&self) -> Option<Vec<u8>>;
+    fn flow_control(&self) -> FlowControl;
+    /// Sent in order, each as a write of its own; `None` for write-only models without a
+    /// status query.
+    fn status_query(&self) -> Option<Vec<Vec<u8>>>;
     /// How long to wait for a fresh reply to [`Self::status_query`].
     fn status_timeout(&self) -> Duration;
     /// Non-printing queries used by diagnostics (status is issued separately).
