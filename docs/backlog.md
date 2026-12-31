@@ -7,7 +7,7 @@ The [Rust follow-up implementation plan](rust-follow-up-plan.md) sequences the r
 Sources:
 
 - **Simplify** — deliberately left out of the post-1.0.0 simplification pass (2026-10-13), because each item would change public API behavior, job outcomes or user-facing wording.
-- **Rust review** — findings from reviewing the code on 2026-10-13 against the repository's [`rust-best-practices`](../.claude/skills/rust-best-practices/SKILL.md).
+- **Rust review** — findings from reviewing the code on 2026-10-13 against general Rust guidance.
 
 Priority is a suggestion: **P1** is worth doing next, **P2** is a clear improvement, **P3** is optional polish.
 
@@ -171,7 +171,7 @@ Recorded so later reviews don't repeat this work:
 
 ## Release cleanup
 
-- **Before the next release · Review third-party skill inventory.** The project-specific `sc03h-printer` skill stays. `rust-best-practices` is a third-party copy recorded in `skills-lock.json`; decide whether it remains. If skills are installed with a tool again, use real copies, not Windows junctions: on 2026-10-13, deleting a junction-based install (`.grok/skills` linking to `.agents/skills`) emptied the folders it linked to, and the files had to be restored from Git.
+- **Resolved · Third-party skill inventory.** The copied third-party Rust skill was removed on 2027-01-01; only the project's own `sc03h-printer` skill stays. If skills are installed with a tool again, use real copies, not Windows junctions: on 2026-10-13, deleting a junction-based install (`.grok/skills` linking to `.agents/skills`) emptied the folders it linked to, and the files had to be restored from Git.
 
 ## Smaller items
 
