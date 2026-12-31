@@ -1,0 +1,13 @@
+NuPrint is built with the libraries below. Each licence is followed by the libraries it
+applies to and where to get their source code.
+{{#each licenses}}
+
+================================================================================
+{{{name}}}
+
+{{#each used_by}}
+- {{{crate.name}}} {{{crate.version}}}  {{#if crate.repository}}{{{crate.repository}}}{{else}}https://crates.io/crates/{{{crate.name}}}{{/if}}
+{{/each}}
+
+{{{text}}}
+{{/each}}

@@ -39,6 +39,8 @@ if (-not $Exe) {
 if (-not $Out) { $Out = Join-Path $Root "target\msix\NuPrint_${Version}_x64.msix" }
 $Pdfium = Join-Path $Root "vendor\pdfium\win-x64"
 if (-not (Test-Path "$Pdfium\bin\pdfium.dll")) { throw "PDFium is missing; run scripts\fetch-pdfium.ps1." }
+$Licenses = Join-Path $Root "target\desktop-licenses"
+if (-not (Test-Path "$Licenses\Libraries.txt")) { throw "The licences are missing; stage them as docs\building.md describes." }
 
 $MakeAppx = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\makeappx.exe" -ErrorAction SilentlyContinue |
     Sort-Object { [version]$_.Directory.Parent.Name } | Select-Object -Last 1
@@ -50,6 +52,7 @@ Remove-Item $Layout -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force "$Layout\pdfium", "$Layout\Assets" | Out-Null
 Copy-Item $Exe "$Layout\NuPrint.exe"
 Copy-Item "$Pdfium\bin\pdfium.dll", "$Pdfium\LICENSE" "$Layout\pdfium\"
+Copy-Item $Licenses "$Layout\licenses" -Recurse
 
 # Tile and Store images, scaled from the app icon.
 Add-Type -AssemblyName System.Drawing

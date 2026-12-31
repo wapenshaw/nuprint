@@ -155,6 +155,7 @@ jobs:
         shell: bash
         run: |
           cargo install cargo-packager --version 0.11.8 --locked
+          cargo install cargo-about --version 0.9.3 --locked --features cli
           if [ "$RUNNER_OS" = Linux ]; then cargo install cargo-generate-rpm --version 0.21.1 --locked; fi
 
       - name: Build the app
@@ -168,8 +169,16 @@ jobs:
             macOS) lib="$PDFIUM/lib/libpdfium.dylib" ;;
             *) lib="$PDFIUM/lib/libpdfium.so" ;;
           esac
-          mkdir -p target/desktop-pdfium dist
+          mkdir -p target/desktop-pdfium target/desktop-licenses dist
           cp "$lib" "$PDFIUM/LICENSE" target/desktop-pdfium/
+          # A rebuild of a tag from before the packages included these has no about.toml.
+          if [ -f about.toml ]; then
+            cp LICENSE target/desktop-licenses/NuPrint.txt
+            cp crates/nuprint-render/assets/fonts/OFL.txt target/desktop-licenses/Noto-fonts.txt
+            # Its crate's icons are Lucide's, which cargo-about doesn't notice.
+            cp "$(cargo metadata --format-version 1 --locked | jq -j '.packages[] | select(.name == "gpui-kit-assets").manifest_path | sub("Cargo.toml$"; "LICENSE-LUCIDE")')" target/desktop-licenses/Lucide-icons.txt
+            cargo about generate --locked --fail -m apps/desktop/Cargo.toml -o target/desktop-licenses/Libraries.txt about.hbs
+          fi
           cargo build -p nuprint-desktop --release --locked --target "$TARGET"
 
       # The certificate's private key stays in Certum's cloud. SimplySign Desktop makes it

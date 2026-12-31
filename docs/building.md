@@ -53,13 +53,22 @@ Printing commands accept `--device NAME_OR_ADDRESS` (default: first supported pr
 
 The release pipeline uses cargo-packager for the NSIS setup, macOS DMGs, Debian package and AppImage; cargo-generate-rpm builds the RPM. The Microsoft Store MSIX is assembled by `scripts/package-msix.ps1` from the desktop executable and identity in `apps/desktop/msix/`.
 
-Before packaging, stage the platform's PDFium binary and its licence in `target/desktop-pdfium`. For example, on Windows:
+Before packaging, stage the platform's PDFium binary and its licence in `target/desktop-pdfium`, and the licences of NuPrint, the Noto fonts, the Lucide icons and the libraries built into the app in `target/desktop-licenses`. For example, on Windows:
 
 ```powershell
 New-Item -ItemType Directory -Force target\desktop-pdfium
 Copy-Item vendor\pdfium\win-x64\bin\pdfium.dll, vendor\pdfium\win-x64\LICENSE target\desktop-pdfium
+New-Item -ItemType Directory -Force target\desktop-licenses
+Copy-Item LICENSE target\desktop-licenses\NuPrint.txt
+Copy-Item crates\nuprint-render\assets\fonts\OFL.txt target\desktop-licenses\Noto-fonts.txt
+$Icons = (cargo metadata --format-version 1 --locked | ConvertFrom-Json).packages | Where-Object name -eq gpui-kit-assets
+Copy-Item "$(Split-Path $Icons.manifest_path)\LICENSE-LUCIDE" target\desktop-licenses\Lucide-icons.txt
+cargo install cargo-about --version 0.9.3 --locked --features cli
+cargo about generate --locked --fail -m apps\desktop\Cargo.toml -o target\desktop-licenses\Libraries.txt about.hbs
 cargo packager -p nuprint-desktop --release -f nsis
 ```
+
+`cargo about` collects the libraries' notices from their own files. It stops when a dependency has a licence that [`about.toml`](../about.toml) doesn't list: check that NuPrint may use it before adding it there.
 
 Use cargo-packager's `dmg` format on macOS and `deb,appimage` on Linux:
 ```sh
