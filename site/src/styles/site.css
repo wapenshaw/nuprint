@@ -140,11 +140,11 @@ html {
 }
 
 /*
- * On a phone the links keep to one row, so the sticky nav stays short. The moods
+ * On a narrow screen the links keep to one row, so the sticky nav stays short. The moods
  * are a short scroll down the home page, so that link goes; on the narrowest
  * screens the row scrolls sideways.
  */
-@media (max-width: 700px) {
+@media (max-width: 900px) {
   html {
     scroll-padding-top: 116px;
   }
