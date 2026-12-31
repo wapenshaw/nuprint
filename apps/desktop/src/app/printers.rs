@@ -9,7 +9,7 @@ use nuprint_core::api::*;
 use serde_json::Value;
 
 use super::NuPrint;
-use crate::labels::{QUICK_FIELDS, get_path, set_path};
+use crate::labels::{QUICK_FIELDS, get_path, quick_fields_of, set_path};
 use crate::state::*;
 use crate::theme::Tone;
 use crate::ui::gatt_items;
@@ -297,12 +297,17 @@ impl NuPrint {
             Err(e) => return self.fail(&e, cx),
         };
         let parsed: Option<Value> = serde_json::from_str(&doc.current_json).ok();
+        let base: Option<Value> = serde_json::from_str(&doc.base_json).ok();
         let json = cx.new(|cx| TextareaState::new(window, cx).rows(9).default_value(doc.current_json.clone()));
-        let quick: Vec<_> = QUICK_FIELDS
-            .iter()
-            .map(|(_, path)| {
+        let quick: Vec<_> = base
+            .as_ref()
+            .map(quick_fields_of)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|index| {
+                let path = QUICK_FIELDS[index].1;
                 let value = parsed.as_ref().and_then(|p| get_path(p, path)).map(field_text).unwrap_or_default();
-                cx.new(|cx| InputState::new(window, cx).default_value(value))
+                (index, cx.new(|cx| InputState::new(window, cx).default_value(value)))
             })
             .collect();
         let mut subscriptions = vec![cx.subscribe_in(&json, window, |this, _, event: &InputEvent, window, cx| {
@@ -310,17 +315,17 @@ impl NuPrint {
                 this.adv_json_edited(window, cx);
             }
         })];
-        for (index, field) in quick.iter().enumerate() {
+        for (position, (_, field)) in quick.iter().enumerate() {
             subscriptions.push(cx.subscribe_in(field, window, move |this, _, event: &InputEvent, window, cx| {
                 if matches!(event, InputEvent::Change) {
-                    this.adv_quick_edited(index, window, cx);
+                    this.adv_quick_edited(position, window, cx);
                 }
             }));
         }
         let dialog = AdvancedDialog {
             printer: id.to_owned(),
             title: format!("Advanced settings for {name}"),
-            base: serde_json::from_str(&doc.base_json).ok(),
+            base,
             doc,
             json,
             quick,
@@ -334,8 +339,8 @@ impl NuPrint {
         let Some(Dialog::Advanced(dialog)) = &self.dialog else { return };
         let parsed: Option<Value> = serde_json::from_str(&dialog.json.read(cx).value()).ok().filter(Value::is_object);
         if let Some(parsed) = parsed {
-            for (field, (_, path)) in dialog.quick.iter().zip(QUICK_FIELDS) {
-                let value = get_path(&parsed, path).map(field_text).unwrap_or_default();
+            for (index, field) in &dialog.quick {
+                let value = get_path(&parsed, QUICK_FIELDS[*index].1).map(field_text).unwrap_or_default();
                 if field.read(cx).value() != value.as_str() {
                     field.update(cx, |s, cx| s.set_value(value, window, cx));
                 }
@@ -345,13 +350,14 @@ impl NuPrint {
     }
 
     /// A quick field changed: write a whole number into the JSON.
-    fn adv_quick_edited(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+    fn adv_quick_edited(&mut self, position: usize, window: &mut Window, cx: &mut Context<Self>) {
         let Some(Dialog::Advanced(dialog)) = &self.dialog else { return };
-        let typed = dialog.quick[index].read(cx).value();
+        let (index, field) = &dialog.quick[position];
+        let typed = field.read(cx).value();
         let mut parsed: Option<Value> =
             serde_json::from_str(&dialog.json.read(cx).value()).ok().filter(Value::is_object);
         if let (Some(doc), Ok(n)) = (parsed.as_mut(), typed.trim().parse::<u64>()) {
-            set_path(doc, QUICK_FIELDS[index].1, n);
+            set_path(doc, QUICK_FIELDS[*index].1, n);
             if let Ok(pretty) = serde_json::to_string_pretty(doc) {
                 dialog.json.update(cx, |s, cx| s.set_value(pretty, window, cx));
             }

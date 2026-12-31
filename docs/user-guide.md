@@ -5,7 +5,7 @@ How to install NuPrint, print with it and fix common problems. For how the app b
 ## Supported printers
 
 - **SC03h** (lowercase, names starting `SC03h-`): verified on Windows, macOS and Linux.
-- **Experimental models** have the same settings as the SC03h in the vendor's phone app. NuPrint shows them with an **Experimental** badge and asks you to confirm before you save one. If you try one, print the **Test pattern** (under **What to print**) and share a photo of the strip with a diagnostics export, so reports from different printers can be compared.
+- **Experimental models** haven't been tested with NuPrint. Most have the same settings as the SC03h in the vendor's phone app; the Lidl Tronic / SilverCrest **Mini Pocket Printer 5890**, **Luck Jingle S1**, **Seznik MiniX** and **Crafts & Co 3128** follow what other open-source projects found out about them. NuPrint shows them with an **Experimental** badge and asks you to confirm before you save one. If you try one, print the **Test pattern** (under **What to print**) and share a photo of the strip with a diagnostics export, so reports from different printers can be compared.
 - **Everything else** shows up as an unknown device, and NuPrint never prints to it.
 
 ## Installing

@@ -1281,6 +1281,9 @@ async fn redacted_diagnostics_hide_names_in_errors_edits_and_odd_titles() {
 #[path = "service_flow/dispatcher_failure.rs"]
 mod dispatcher_failure;
 
+#[path = "service_flow/luckprinter.rs"]
+mod luckprinter;
+
 fn text_request(generation: u64, text: &str) -> PreviewRequest {
     PreviewRequest {
         generation,

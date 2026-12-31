@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "id": "crafts-co-3128-luckprinter-384",
+  "revision": 1,
+  "display_name": "Crafts & Co 3128 (DP-L1S)",
+  "vendor": "Crafts & Co (Action)",
+  "model": "3128",
+  "protocol": { "id": "luckprinter", "version": 1 },
+  "match": {
+    "name_prefixes": ["C&Co 3128_BLE"],
+    "notes": "Case-sensitive. The FF00 service with both notification characteristics and a status reply are required before printing. The Crafts&Co 4777 uses a compressed raster and is not matched."
+  },
+  "transport": {
+    "kind": "ble_gatt",
+    "services": ["0000ff00-0000-1000-8000-00805f9b34fb"],
+    "write_characteristic": "0000ff02-0000-1000-8000-00805f9b34fb",
+    "write_mode": "without_response",
+    "notify_characteristics": [
+      "0000ff01-0000-1000-8000-00805f9b34fb",
+      "0000ff03-0000-1000-8000-00805f9b34fb"
+    ],
+    "min_notify_subscriptions": 2,
+    "max_chunk_bytes": 180,
+    "pacing": { "chunk_delay_ms": 0, "boundary_bytes": 0, "boundary_delay_ms": 0 },
+    "timeouts": {
+      "find_ms": 30000,
+      "connect_ms": 25000,
+      "subscribe_ms": 10000,
+      "write_ms": 10000,
+      "flow_pause_ms": 20000,
+      "disconnect_ms": 10000
+    }
+  },
+  "raster": {
+    "width_dots": 384,
+    "dots_per_mm": 8.0,
+    "max_height": 4000,
+    "wire_packing": "msb_first_one_black"
+  },
+  "media": {
+    "kind": "continuous",
+    "description": "Continuous thermal roll, nominal 57 mm paper, about 48 mm printable"
+  },
+  "limits": { "max_copies": 20 },
+  "driver": {
+    "width_dots": 384,
+    "max_height": 4000,
+    "density_level": { "light": 0, "normal": 1, "dark": 2 },
+    "band_rows": 4000,
+    "activate_queries": false,
+    "feed_dots_per_mm": 8,
+    "feed": { "min_mm": 0, "max_mm": 30, "default_mm": 10, "calibrated_reduced": false },
+    "timing": { "status_timeout_ms": 5000, "settle_ms": 2000, "ready_poll_ms": 1000, "ready_deadline_ms": 60000 }
+  },
+  "default_density": "normal",
+  "verification": [],
+  "evidence": [
+    { "kind": "external", "reference": "docs/luckprinter-protocol.md", "summary": "ChiaraCannolee/thermal-pocket-printer (MIT): activation, density, whole-page raster and feed printed over BLE on a DP-L1S unit by that project, paced by a timer. Not tested with NuPrint." },
+    { "kind": "external", "reference": "docs/luckprinter-protocol.md", "summary": "Credits and the packet limit were not observed on this model; the vendor SDK expects them from every printer with this service. Without the FF03 characteristic NuPrint does not print." },
+    { "kind": "inferred", "reference": "docs/luckprinter-protocol.md", "summary": "The fault codes come from the vendor SDK as read by other projects; the wait times and feed limit are proposed." }
+  ]
+}

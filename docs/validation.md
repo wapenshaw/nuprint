@@ -22,6 +22,7 @@ NuPrint's current desktop app is the Rust/GPUI app in `apps/desktop`; the Python
 | Windows code signing (2026-12-31) | Build-only release run 52956349024 (commit `4fa695d`) signed the app, uninstaller and installer with the project's Certum certificate. On a Windows 11 PC, `signtool verify /pa` accepted all three, each with a timestamp. The installer was unpacked, not installed, and no signed release has been published. |
 | Python PoC (Windows) | Owner-confirmed correct 384 × 164-dot text strip on SC03h-3DE8. |
 | Other models | 34 **experimental** profiles for models whose vendor-app settings are identical to the SC03h (for example X2h, X5h, X6h, X7h, X103h, SC04h, P1, D1). None has been tested on hardware. |
+| 5890, Luck Jingle S1, Seznik MiniX, Crafts & Co 3128 (2026-12-31) | **Experimental** profiles with their own [protocol](luckprinter-protocol.md). Tested offline against simulated printers: activation, credits, packet limit, both raster sizes, status gating and a stalled transfer. No hardware test; [what to check](luckprinter-protocol.md#to-check-on-hardware). |
 
 ## Existing evidence
 
