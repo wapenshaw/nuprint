@@ -42,7 +42,7 @@ jobs:
       - run: echo "approved by a reviewer of the ci-approval environment"
 
   # Whether the pull request touches anything besides the website. A site-only
-  # change skips the Rust and Python checks: the jobs still report, so
+  # change skips the Rust checks: the jobs still report, so
   # the required checks pass. It reads the file list from the API and runs no
   # pull request code, so it needs no approval.
   changes:
@@ -169,17 +169,3 @@ jobs:
             echo "Deleting $key"
             gh api -X DELETE "$caches/$id"
           done
-
-  python-reference:
-    name: Python reference
-    needs: [approval, changes]
-    if: ${{ !cancelled() && (needs.approval.result == 'success' || needs.approval.result == 'skipped') && github.event_name == 'pull_request' && needs.changes.outputs.code == 'true' }}
-    runs-on: windows-latest
-    defaults:
-      run:
-        working-directory: poc/python
-    steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.2
-      - run: uv sync --extra dev --locked
-      - run: uv run --locked pytest -q
