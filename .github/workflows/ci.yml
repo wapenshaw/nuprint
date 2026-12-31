@@ -144,6 +144,32 @@ jobs:
         if: env.CODE == 'true' && runner.os == 'Linux'
         run: git diff --check "$(git hash-object -t tree /dev/null)" HEAD
 
+  # GitHub keeps 10 GB of caches and deletes the least recently used beyond that,
+  # which can be a release build's. Every dependency update saves a whole new set, so
+  # keep only the newest of each kind on master: the last two parts of a key are
+  # hashes of the toolchain and settings, and of the dependencies.
+  prune-caches:
+    name: Delete superseded caches
+    needs: rust
+    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          caches="repos/$GITHUB_REPOSITORY/actions/caches"
+          gh api "$caches?ref=refs/heads/master&key=v0-rust-&per_page=100" --jq '
+            .actions_caches
+            | group_by(.key | sub("-[0-9a-f]{8}-[0-9a-f]{8}$"; ""))
+            | map(sort_by(.created_at)[:-1][])[]
+            | "\(.id) \(.key)"' |
+          while read -r id key; do
+            echo "Deleting $key"
+            gh api -X DELETE "$caches/$id"
+          done
+
   python-reference:
     name: Python reference
     needs: [approval, changes]
