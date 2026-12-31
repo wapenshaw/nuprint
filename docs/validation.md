@@ -28,6 +28,7 @@ NuPrint's current desktop app is the Rust/GPUI app in `apps/desktop`; the Python
 | Python PoC (Windows) | Owner-confirmed correct 384 × 164-dot text strip on SC03h-3DE8. |
 | Other models | 34 **experimental** profiles for models whose vendor-app settings are identical to the SC03h (for example X2h, X5h, X6h, X7h, X103h, SC04h, P1, D1). None has been tested on hardware. |
 | 5890, Luck Jingle S1, Seznik MiniX, Crafts & Co 3128 (2026-12-31) | **Experimental** profiles with their own [protocol](luckprinter-protocol.md). Tested offline against simulated printers: activation, credits, packet limit, both raster sizes, status gating and a stalled transfer. No hardware test; [what to check](luckprinter-protocol.md#to-check-on-hardware). |
+| Lidl Tronic 558978, `Thermo Printer` (2026-12-31) | **Experimental** profile with its own [protocol](thermo-printer-protocol.md). For the picture in another project's recording of the official app, the driver produced the same packets and job commands. Tested offline against a simulated printer: handshake, dropped and resent packets, open lid, a printer that stops or ends early, a connection with small writes, and the printer's address staying out of diagnostics. No hardware test; [what to check](thermo-printer-protocol.md#to-check-on-hardware). |
 
 ## Existing evidence
 

@@ -21,6 +21,8 @@ pub enum ProtocolError {
     FeedOutOfRange { min: u16, max: u16 },
     #[error("packet payload of {0} bytes is too large")]
     PayloadTooLarge(usize),
+    #[error("the printer did not finish the handshake: {0}")]
+    Handshake(String),
 }
 
 /// Named heat/density presets. Profiles decide which are offered; there is no free heat value.
@@ -91,6 +93,10 @@ pub enum PlanStep {
     /// checks for blocking faults between chunks. Frames may span chunks, but every step
     /// starts a write of its own.
     SendPrintData { bytes: Vec<u8> },
+    /// Stream numbered packets of `packet_len` bytes, each a write of its own, until the printer
+    /// reports them printed ([`ProtocolEvent::PacketsPrinted`]). It can go back to an earlier one
+    /// at any time ([`ProtocolEvent::ResumeFrom`]).
+    SendPackets { bytes: Vec<u8>, packet_len: usize },
     /// Fixed wait (e.g. letting the printer buffer drain).
     Settle(Duration),
     /// Query status until idle and writable, or fail as uncertain after `deadline`.
@@ -105,7 +111,13 @@ pub struct ExchangePlan {
 
 impl ExchangePlan {
     pub fn print_bytes(&self) -> usize {
-        self.steps.iter().map(|s| if let PlanStep::SendPrintData { bytes } = s { bytes.len() } else { 0 }).sum()
+        self.steps
+            .iter()
+            .map(|step| match step {
+                PlanStep::SendPrintData { bytes } | PlanStep::SendPackets { bytes, .. } => bytes.len(),
+                _ => 0,
+            })
+            .sum()
     }
 }
 
@@ -184,6 +196,13 @@ pub enum ProtocolEvent {
     FlowCredit(u8),
     /// The most bytes the printer takes in one write on this connection.
     PacketLimit(u16),
+    /// The printer has room again and wants the packets from this index on: it dropped any later
+    /// ones it was sent.
+    ResumeFrom(u16),
+    /// The printer has printed this many packets, the whole page.
+    PacketsPrinted(u16),
+    /// A reply for the [`Handshake`]. It can identify the printer, so it is kept out of the logs.
+    Handshake(Vec<u8>),
     DeviceInfo(DeviceInfo),
     /// Valid frame the driver does not interpret; kept for diagnostics.
     Unhandled {
@@ -205,6 +224,18 @@ pub enum FlowControl {
 /// Reassembles fragmented notifications for one characteristic.
 pub trait NotificationDecoder: Send {
     fn feed(&mut self, data: &[u8]) -> Vec<ProtocolEvent>;
+}
+
+/// What a printer wants to exchange on every connection before it takes commands.
+pub trait Handshake: Send {
+    /// The first write.
+    fn start(&self) -> Vec<u8>;
+    /// The write that follows `reply`, or `None` once the printer has accepted.
+    ///
+    /// # Errors
+    ///
+    /// [`ProtocolError::Handshake`] when the printer refuses or `reply` is not what comes next.
+    fn answer(&mut self, reply: &[u8]) -> Result<Option<Vec<u8>>, ProtocolError>;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -295,9 +326,13 @@ pub trait PrinterDriver: Send + Sync {
     fn protocol_id(&self) -> &'static str;
     fn protocol_version(&self) -> u32;
     fn new_decoder(&self) -> Box<dyn NotificationDecoder>;
+    /// The handshake for a new connection, if the model has one. `nonce` is fresh random data.
+    fn handshake(&self, _nonce: [u8; 16]) -> Option<Box<dyn Handshake>> {
+        None
+    }
     fn flow_control(&self) -> FlowControl;
-    /// Sent in order, each as a write of its own; `None` for write-only models without a
-    /// status query.
+    /// Sent in order, each as a write of its own. Empty for a model that reports its status
+    /// regularly by itself; `None` for write-only models without a status.
     fn status_query(&self) -> Option<Vec<Vec<u8>>>;
     /// How long to wait for a fresh reply to [`Self::status_query`].
     fn status_timeout(&self) -> Duration;

@@ -1,6 +1,6 @@
 # Supporting multiple Bluetooth printers
 
-Status: implemented for two protocols: `iprint-5178`, with one verified profile (SC03h) and 34 experimental profiles whose vendor-app settings are identical to it (see [the APK catalog](apk-printer-models.md#closest-relatives-of-the-verified-sc03h)), and `luckprinter`, with four experimental profiles ([the 5890, the Luck Jingle S1 and siblings](luckprinter-protocol.md)); the rest is the proposed contract. Only SC03h has physical evidence. No new model is supported merely because this document names a possible protocol family.
+Status: implemented for three protocols: `iprint-5178`, with one verified profile (SC03h) and 34 experimental profiles whose vendor-app settings are identical to it (see [the APK catalog](apk-printer-models.md#closest-relatives-of-the-verified-sc03h)), `luckprinter`, with four experimental profiles ([the 5890, the Luck Jingle S1 and siblings](luckprinter-protocol.md)), and `thermo-5a55`, with one ([the newer Lidl printer](thermo-printer-protocol.md)); the rest is the proposed contract. Only SC03h has physical evidence. No new model is supported merely because this document names a possible protocol family.
 
 The [supplied APK catalog](apk-printer-models.md) records 196 static profiles / 187 distinct model strings, their name prefixes, dimensions and iPrint membership. Use it to select and research candidate hardware, not as a ready-to-enable support list.
 
@@ -97,7 +97,7 @@ An owner can tune a saved printer (Printers → Advanced) without waiting for a 
 
   | Area | Limit |
   | --- | --- |
-  | Heat (each darkness level) | `iprint-5178`: a quarter to twice the built-in **normal** heat (SC03h: 1250–10000). `luckprinter`: darkness levels 0–2 |
+  | Heat (each darkness level) | `iprint-5178`: a quarter to twice the built-in **normal** heat (SC03h: 1250–10000). `luckprinter`: darkness levels 0–2. `thermo-5a55`: darkness levels 0–6 |
   | Speeds, feed scale | `print_speed`, `feed_speed`, `feed_steps_per_mm`, `feed_dots_per_mm` at least 1 |
   | Raster bands | `luckprinter`: `band_rows` at least 1 |
   | Extra feed | `feed.max_mm` at most 50 |

@@ -17,6 +17,7 @@ All are 384 dots wide at 203 dpi and use the same commands. A model is added onl
 
 | Not supported | Why |
 | --- | --- |
+| Lidl Tronic 558978 (`Thermo Printer`) | Another protocol, supported by [its own driver](thermo-printer-protocol.md) |
 | DP-L13 (`ML Printer_BLE`), Fichero D11s | Label makers with a narrower head and label positioning; the D11s also has other start and stop commands |
 | Crafts&Co 4777 | Tested by others only with the SDK's compressed raster |
 | Luck Jingle L2 (`LuckP_L2`), OI VIDA MTP-3 | 576 dots wide. The L2 also leaves its name out of its advertisement |

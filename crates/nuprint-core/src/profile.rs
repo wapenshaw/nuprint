@@ -9,6 +9,7 @@ use std::sync::{Arc, PoisonError, RwLock};
 use nuprint_protocol::bitmap::MAX_PIXELS;
 use nuprint_protocol::iprint::{self, Iprint5178Driver, Iprint5178Params};
 use nuprint_protocol::luck::{self, LuckDriver, LuckParams};
+use nuprint_protocol::thermo::{self, ThermoDriver, ThermoParams};
 use nuprint_protocol::{Density, PrinterDriver};
 use nuprint_render::{MAX_TARGET_WIDTH, MIN_TARGET_WIDTH};
 use nuprint_transport::{Advertisement, Endpoint, ServiceInfo, Uuid, WriteMode};
@@ -60,6 +61,7 @@ pub const BUILTIN_PROFILES: &[&str] = builtin_profiles![
     "seznikecho-iprint-384",
     "tcm690464-iprint-384",
     "td-11308-iprint-384",
+    "tronic-558978-thermo-384",
     "uxportmip-iprint-384",
     "x100-iprint-384",
     "x103h-iprint-384",
@@ -343,6 +345,9 @@ impl ModelProfile {
             luck::PROTOCOL_ID => {
                 profile.driver_params::<LuckParams>().and_then(|edited| edited.check_edit()).map_err(invalid)?;
             }
+            thermo::PROTOCOL_ID => {
+                profile.driver_params::<ThermoParams>().and_then(|edited| edited.check_edit()).map_err(invalid)?;
+            }
             _ => {}
         }
         Ok(profile)
@@ -415,6 +420,9 @@ impl ModelProfile {
             }
             luck::PROTOCOL_ID if self.protocol.version == luck::PROTOCOL_VERSION => {
                 Ok(Arc::new(LuckDriver::new(self.driver_params()?)?))
+            }
+            thermo::PROTOCOL_ID if self.protocol.version == thermo::PROTOCOL_VERSION => {
+                Ok(Arc::new(ThermoDriver::new(self.driver_params()?)?))
             }
             other => Err(format!("no built-in driver for protocol {other} v{}", self.protocol.version)),
         }
@@ -837,6 +845,22 @@ mod tests {
             "Pocket Printer-1A2B",
             "mini pocket printer_ble",
         ] {
+            assert!(r.candidates(&adv(other)).is_empty(), "{other}");
+        }
+    }
+
+    #[test]
+    fn the_two_lidl_pocket_printers_are_told_apart_by_name() {
+        let r = registry();
+        let candidates = r.candidates(&adv("Thermo Printer"));
+        assert_eq!(candidates.iter().map(|p| p.profile.id.as_str()).collect::<Vec<_>>(), ["tronic-558978-thermo-384"]);
+        let profile = &candidates[0].profile;
+        assert_eq!(profile.driver_params::<ThermoParams>().unwrap(), ThermoParams::reference());
+        for os in ["windows", "macos", "linux"] {
+            assert_eq!(profile.support_on(os).0, SupportLevel::Experimental, "{os}");
+        }
+        // The vendor's app also takes names starting NLT, LX and CK, which nobody has tested.
+        for other in ["thermo printer", "Thermal Printer", "NLT-01", "LX-D02", "CK-11"] {
             assert!(r.candidates(&adv(other)).is_empty(), "{other}");
         }
     }

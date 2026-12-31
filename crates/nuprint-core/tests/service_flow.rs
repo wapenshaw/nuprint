@@ -1284,6 +1284,9 @@ mod dispatcher_failure;
 #[path = "service_flow/luckprinter.rs"]
 mod luckprinter;
 
+#[path = "service_flow/thermo.rs"]
+mod thermo;
+
 fn text_request(generation: u64, text: &str) -> PreviewRequest {
     PreviewRequest {
         generation,
