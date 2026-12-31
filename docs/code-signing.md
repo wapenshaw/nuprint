@@ -21,7 +21,7 @@ Every installer is built by the [release workflow](../.github/workflows/release.
 
 Each build job records a signed attestation for the files it produces. The attestation names the repository, the workflow, the commit and the run that built the file, and is kept by GitHub in the repository's [attestations](https://github.com/wapenshaw/nuprint/attestations) list.
 
-The release workflow signs the Windows app, its uninstaller and then the installer that contains them, with a timestamp so the signatures outlast the certificate. The Windows build starts only after a project approver accepts it, and it fails rather than publish a file whose signature isn't valid. Only files built from this repository's source are signed with the project's certificate. Third-party files packaged with the app, such as `pdfium.dll` from [pdfium-binaries](https://github.com/bblanchon/pdfium-binaries), are shipped as their authors publish them and are not signed by NuPrint.
+The release workflow signs the Windows app, its uninstaller and then the installer that contains them, with a timestamp so the signatures outlast the certificate. Only a build of `master` can use the certificate, and it fails rather than publish a file whose signature isn't valid. Only files built from this repository's source are signed with the project's certificate. Third-party files packaged with the app, such as `pdfium.dll` from [pdfium-binaries](https://github.com/bblanchon/pdfium-binaries), are shipped as their authors publish them and are not signed by NuPrint.
 
 ## Updates
 
@@ -49,7 +49,7 @@ SmartScreen can still warn about a signed installer until enough people have ins
 
 ### Setting it up
 
-The build reads three values from the repository's `windows-signing` environment, which only `master` can use and which asks an approver before each Windows build:
+The build reads three values from the repository's `windows-signing` environment, which only `master` can use:
 
 | Name | Kind | Value |
 | --- | --- | --- |
@@ -78,7 +78,7 @@ Together, the e-mail address and the `otpauth://` address can sign as NuPrint. K
 | Committers and reviewers | [wapenshaw](https://github.com/wapenshaw) |
 | Approvers | [wapenshaw](https://github.com/wapenshaw) |
 
-Committers and reviewers can change the source; changes from anyone else are reviewed before they are merged. Approvers approve each release and each signing request. Every member must use multi-factor authentication on GitHub and on any signing service the project uses.
+Committers and reviewers can change the source; changes from anyone else are reviewed before they are merged. Approvers approve each release by merging its release pull request, which starts the build that signs it. Every member must use multi-factor authentication on GitHub and on any signing service the project uses.
 
 ## Privacy
 

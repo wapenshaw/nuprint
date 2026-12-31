@@ -69,8 +69,8 @@ jobs:
             target: x86_64-unknown-linux-gnu
             pdfium: linux-x64
     runs-on: ${{ matrix.os }}
-    # Only the Windows build has one: it holds the code signing account, and the job waits
-    # for a reviewer's approval before it starts (docs/code-signing.md). Empty means none.
+    # Only the Windows build has one: it holds the code signing account, and only master
+    # can use it (docs/code-signing.md). Empty means none.
     environment: ${{ matrix.environment }}
     # id-token and attestations: write let the job sign build provenance for its installers.
     permissions:
