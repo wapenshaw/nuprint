@@ -5,6 +5,14 @@ do not edit it by hand. Versions follow semver and match the workspace
 `version` in `Cargo.toml`, `apps/desktop/package.json` and
 `apps/desktop/src-tauri/tauri.conf.json`.
 
+## [1.6.1](https://github.com/wapenshaw/nuprint/compare/v1.6.0...v1.6.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* **core:** report a log file that fails at startup ([71dc024](https://github.com/wapenshaw/nuprint/commit/71dc024ba33bf5b3da13d6fc690f8977b08019b6))
+* **release:** include every licence in the packages ([735f0e9](https://github.com/wapenshaw/nuprint/commit/735f0e95e877f08b148758dcc1b267869f153b39))
+
 ## [1.6.0](https://github.com/wapenshaw/nuprint/compare/v1.5.0...v1.6.0) (2026-12-15)
 
 
