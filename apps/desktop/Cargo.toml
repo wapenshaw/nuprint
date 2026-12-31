@@ -61,14 +61,18 @@ embed-resource = "3.0"
 
 # Installers built with cargo-packager (`cargo packager -p nuprint-desktop --release`). Paths are
 # relative to this folder. The release workflow stages the target's PDFium library and licence in
-# target/desktop-pdfium first; see docs/building.md.
+# target/desktop-pdfium first, and the licences of NuPrint, its fonts, icons and libraries in
+# target/desktop-licenses; see docs/building.md.
 [package.metadata.packager]
 product-name = "NuPrint"
 identifier = "com.nuprint.desktop"
 description = "Print to small Bluetooth thermal printers"
 category = "Utility"
 icons = ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"]
-resources = [{ src = "../../target/desktop-pdfium", target = "pdfium" }]
+resources = [
+    { src = "../../target/desktop-pdfium", target = "pdfium" },
+    { src = "../../target/desktop-licenses", target = "licenses" },
+]
 
 [package.metadata.packager.macos]
 minimum-system-version = "14.0"
@@ -104,6 +108,7 @@ assets = [
     { source = "target/release/nuprint-desktop", dest = "/usr/bin/nuprint-desktop", mode = "755" },
     { source = "target/desktop-pdfium/libpdfium.so", dest = "/usr/lib/nuprint-desktop/pdfium/libpdfium.so", mode = "755" },
     { source = "target/desktop-pdfium/LICENSE", dest = "/usr/lib/nuprint-desktop/pdfium/LICENSE", mode = "644" },
+    { source = "target/desktop-licenses/*", dest = "/usr/lib/nuprint-desktop/licenses/", mode = "644" },
     { source = "linux/nuprint-desktop.desktop", dest = "/usr/share/applications/nuprint-desktop.desktop", mode = "644" },
     { source = "icons/128x128.png", dest = "/usr/share/icons/hicolor/128x128/apps/nuprint-desktop.png", mode = "644" },
     { source = "icons/128x128@2x.png", dest = "/usr/share/icons/hicolor/256x256/apps/nuprint-desktop.png", mode = "644" },

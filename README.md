@@ -97,6 +97,6 @@ Bug reports, printer reports and pull requests are welcome. Start with [CONTRIBU
 
 ## Licence
 
-NuPrint is released under the [MIT License](LICENSE). The bundled Noto fonts are under the SIL Open Font License ([OFL.txt](crates/nuprint-render/assets/fonts/OFL.txt)). PDFium is downloaded at build time under its own licence and is not part of this repository.
+NuPrint is released under the [MIT License](LICENSE). The bundled Noto fonts are under the SIL Open Font License ([OFL.txt](crates/nuprint-render/assets/fonts/OFL.txt)). PDFium is downloaded at build time under its own licence and is not part of this repository. Installed copies include these licences and those of the libraries NuPrint uses, in the `licenses` and `pdfium` folders.
 
 NuPrint is an independent project, not affiliated with, endorsed by or supported by ZEITEL or the makers of the printers' vendor app. Product names only identify compatible hardware. The printer protocol was implemented independently for interoperability, from hardware observations and analysis of the vendor's Android app; the evidence is in [docs/protocol.md](docs/protocol.md), and no vendor code or app files are included.
