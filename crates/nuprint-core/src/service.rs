@@ -317,6 +317,16 @@ impl AppService {
             _temp: temp,
         });
         let service = Self { inner };
+        // Before the first line is logged: if the file fails on it, that is reported only then.
+        if let Some(writer) = &service.inner.log_writer {
+            // Weak: the writer thread must not keep the service (and its data folder lock) alive.
+            let weak = Arc::downgrade(&service.inner);
+            writer.set_notifier(Arc::new(move |level, message| {
+                if let Some(inner) = weak.upgrade() {
+                    AppService { inner }.record(level, message, false);
+                }
+            }));
+        }
         service.log(
             LogLevel::Info,
             format!("NuPrint {} started on {}", service.inner.config.version, std::env::consts::OS),
@@ -333,15 +343,6 @@ impl AppService {
         let supervisor = service.clone();
         let task = tokio::spawn(async move { supervisor.supervise(worker).await });
         *relock(&service.inner.supervisor) = Some(task);
-        if let Some(writer) = &service.inner.log_writer {
-            // Weak: the writer thread must not keep the service (and its data folder lock) alive.
-            let weak = Arc::downgrade(&service.inner);
-            writer.set_notifier(Arc::new(move |level, message| {
-                if let Some(inner) = weak.upgrade() {
-                    AppService { inner }.record(level, message, false);
-                }
-            }));
-        }
         Ok(service)
     }
 
