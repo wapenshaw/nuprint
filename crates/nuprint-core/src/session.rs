@@ -1,8 +1,9 @@
 //! A bounded printer session: selected profile + driver + transport link.
 //!
 //! The session executes a driver's [`ExchangePlan`] generically: chunking to the smaller
-//! of the profile ceiling and the transport limit, pacing, flow-control pauses reported
-//! by the driver's decoder, fault checks between chunks, cancellation and deadlines.
+//! of the profile ceiling, the transport limit and any limit the printer announces, pacing,
+//! flow-control pauses and credits reported by the driver's decoder, fault checks between
+//! chunks, cancellation and deadlines.
 //! Callers must call [`PrinterSession::close`] in every outcome.
 
 use std::collections::HashMap;
@@ -10,7 +11,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use nuprint_protocol::{
-    DeviceInfo, ExchangePlan, NotificationDecoder, PlanStep, ProtocolEvent, StatusFlag, StatusReport,
+    DeviceInfo, ExchangePlan, FlowControl, NotificationDecoder, PlanStep, ProtocolEvent, StatusFlag, StatusReport,
 };
 use nuprint_transport::{Advertisement, Endpoint, Link, Notification, ServiceInfo, Transport};
 use tokio::sync::{mpsc, watch};
@@ -32,6 +33,10 @@ struct LiveState {
     status: Option<StatusReport>,
     status_seq: u64,
     writable: bool,
+    /// Every credit granted on this connection; the session counts the ones it used.
+    credits_granted: u64,
+    /// The largest write the printer said it takes, if it did.
+    packet_limit: Option<usize>,
     device_info: Option<DeviceInfo>,
     stream_open: bool,
 }
@@ -41,6 +46,13 @@ struct LiveState {
 pub enum SessionEvent {
     Phase(JobState),
     Progress { sent: usize, total: usize },
+}
+
+/// Where a run of print bytes sits in its page, for progress.
+#[derive(Clone, Copy)]
+struct PrintData {
+    sent_before: usize,
+    total: usize,
 }
 
 async fn cancellable<T>(cancel: &CancellationToken, fut: impl Future<Output = T>) -> AppResult<T> {
@@ -120,6 +132,7 @@ pub struct PrinterSession {
     print_bytes_submitted: usize,
     /// Length of a print write that was started but has not returned success.
     print_bytes_in_flight: usize,
+    credits_spent: u64,
 }
 
 impl PrinterSession {
@@ -206,6 +219,8 @@ impl PrinterSession {
             status: None,
             status_seq: 0,
             writable: true,
+            credits_granted: 0,
+            packet_limit: None,
             device_info: None,
             stream_open: true,
         });
@@ -231,6 +246,7 @@ impl PrinterSession {
             log,
             print_bytes_submitted: 0,
             print_bytes_in_flight: 0,
+            credits_spent: 0,
         })
     }
 
@@ -289,10 +305,15 @@ impl PrinterSession {
         Ok(())
     }
 
-    async fn wait_writable(&mut self, cancel: &CancellationToken) -> AppResult<()> {
+    /// Wait until the printer takes another write and, with `needs_credit`, has granted one.
+    async fn wait_writable(&mut self, needs_credit: bool, cancel: &CancellationToken) -> AppResult<()> {
         let timeout = Duration::from_millis(self.resolved.profile.transport.timeouts.flow_pause_ms);
+        let spent = self.credits_spent;
         let mut state = self.state.clone();
-        let wait = tokio::time::timeout(timeout, state.wait_for(|s| s.writable || !s.stream_open));
+        let wait = tokio::time::timeout(
+            timeout,
+            state.wait_for(|s| !s.stream_open || (s.writable && (!needs_credit || s.credits_granted > spent))),
+        );
         match cancellable(cancel, wait).await? {
             Ok(_) => Ok(()),
             Err(_) => Err(AppError::new(
@@ -302,31 +323,40 @@ impl PrinterSession {
         }
     }
 
-    /// Write `data` in paced chunks. `print_data` enables fault gating and byte accounting.
+    /// Write `data` in paced chunks. `print` enables fault gating and byte accounting.
     async fn send(
         &mut self,
         data: &[u8],
-        print_data: bool,
+        print: Option<PrintData>,
         cancel: &CancellationToken,
         on_event: &mut (dyn FnMut(SessionEvent) + Send),
     ) -> AppResult<()> {
         let pacing = self.resolved.profile.transport.pacing.clone();
         let write_timeout = Duration::from_millis(self.resolved.profile.transport.timeouts.write_ms);
+        let needs_credit = match self.resolved.driver.flow_control() {
+            FlowControl::PauseResume => false,
+            FlowControl::Credits { free_command_bytes } => data.len() > free_command_bytes,
+        };
         let mut offset = 0;
         while offset < data.len() {
             if cancel.is_cancelled() {
                 return Err(AppError::cancelled());
             }
-            if print_data {
+            if print.is_some() {
                 self.check_faults(cancel).await?;
             }
-            self.wait_writable(cancel).await?;
-            if print_data {
+            self.wait_writable(needs_credit, cancel).await?;
+            if print.is_some() {
                 self.check_faults(cancel).await?;
             }
-            let end = (offset + self.chunk).min(data.len());
-            if print_data {
+            let chunk = self.state.borrow().packet_limit.map_or(self.chunk, |limit| limit.min(self.chunk));
+            let end = (offset + chunk).min(data.len());
+            if print.is_some() {
                 self.print_bytes_in_flight = end - offset;
+            }
+            // A command that did not have to wait still uses a credit if there is one.
+            if self.state.borrow().credits_granted > self.credits_spent {
+                self.credits_spent += 1;
             }
             let write = self.link.write(self.bound.write, &data[offset..end], self.bound.write_mode);
             match cancellable(cancel, tokio::time::timeout(write_timeout, write)).await? {
@@ -334,10 +364,10 @@ impl PrinterSession {
                 Ok(Err(e)) => return Err(e.into()),
                 Err(_) => return Err(AppError::new(ErrorCode::ConnectionFailed, "Bluetooth write timed out")),
             }
-            if print_data {
+            if let Some(PrintData { sent_before, total }) = print {
                 self.print_bytes_in_flight = 0;
                 self.print_bytes_submitted += end - offset;
-                on_event(SessionEvent::Progress { sent: end, total: data.len() });
+                on_event(SessionEvent::Progress { sent: sent_before + end, total });
             }
             // Conservative pacing; never stream at full BLE speed.
             sleep(cancel, Duration::from_millis(pacing.chunk_delay_ms)).await?;
@@ -361,7 +391,9 @@ impl PrinterSession {
             return Err(AppError::new(ErrorCode::StatusTimeout, "This printer model does not report status"));
         };
         let seq = self.state.borrow().status_seq;
-        self.send(&query, false, cancel, &mut |_| {}).await?;
+        for write in &query {
+            self.send(write, None, cancel, &mut |_| {}).await?;
+        }
         let mut state = self.state.clone();
         let fresh = tokio::time::timeout(timeout, state.wait_for(|s| s.status_seq > seq || !s.stream_open));
         let report = match cancellable(cancel, fresh).await? {
@@ -394,6 +426,7 @@ impl PrinterSession {
         cancel: &CancellationToken,
         on_event: &mut (dyn FnMut(SessionEvent) + Send),
     ) -> AppResult<()> {
+        let mut page = PrintData { sent_before: 0, total: plan.print_bytes() };
         for step in &plan.steps {
             match step {
                 PlanStep::RequireReady { timeout } => {
@@ -406,9 +439,12 @@ impl PrinterSession {
                     }
                 }
                 PlanStep::SendPrintData { bytes } => {
-                    on_event(SessionEvent::Phase(JobState::Sending));
-                    (self.log)(LogLevel::Info, format!("Sending {} bytes of print data", bytes.len()));
-                    self.send(bytes, true, cancel, on_event).await?;
+                    if page.sent_before == 0 {
+                        on_event(SessionEvent::Phase(JobState::Sending));
+                        (self.log)(LogLevel::Info, format!("Sending {} bytes of print data", page.total));
+                    }
+                    self.send(bytes, Some(page), cancel, on_event).await?;
+                    page.sent_before += bytes.len();
                 }
                 PlanStep::Settle(duration) => {
                     on_event(SessionEvent::Phase(JobState::WaitingForReady));
@@ -451,10 +487,13 @@ impl PrinterSession {
     /// marks as required. Failures of optional queries are ignored.
     pub async fn diagnose(&mut self, cancel: &CancellationToken) -> AppResult<StatusReport> {
         for query in self.resolved.driver.diagnostic_queries() {
-            if let Err(error) = self.send(&query.bytes, false, cancel, &mut |_| {}).await
-                && query.required
-            {
-                return Err(error);
+            for write in &query.writes {
+                if let Err(error) = self.send(write, None, cancel, &mut |_| {}).await {
+                    if query.required {
+                        return Err(error);
+                    }
+                    break;
+                }
             }
         }
         let timeout = self.resolved.driver.status_timeout();
@@ -501,6 +540,13 @@ async fn pump(
                     state.send_modify(|s| s.writable = false);
                 }
                 ProtocolEvent::FlowResume => state.send_modify(|s| s.writable = true),
+                ProtocolEvent::FlowCredit(credits) => {
+                    state.send_modify(|s| s.credits_granted += u64::from(credits));
+                }
+                ProtocolEvent::PacketLimit(bytes) => {
+                    log(LogLevel::Debug, format!("Printer takes at most {bytes} bytes per write"));
+                    state.send_modify(|s| s.packet_limit = Some(usize::from(bytes)));
+                }
                 ProtocolEvent::Status(report) => {
                     log(LogLevel::Info, format!("Printer: {}", report.text()));
                     state.send_modify(|s| {

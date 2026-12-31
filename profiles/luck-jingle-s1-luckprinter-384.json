@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "id": "luck-jingle-s1-luckprinter-384",
+  "revision": 1,
+  "display_name": "Luck Jingle S1",
+  "vendor": "Luck Jingle (Xiamen Lujiang)",
+  "model": "S1",
+  "protocol": { "id": "luckprinter", "version": 1 },
+  "match": {
+    "name_prefixes": ["PPS1_", "DP_S1_"],
+    "notes": "Case-sensitive. The FF00 service with both notification characteristics and a status reply are required before printing. The name continues with four characters and _BLE. Other brands sell the same printer."
+  },
+  "transport": {
+    "kind": "ble_gatt",
+    "services": ["0000ff00-0000-1000-8000-00805f9b34fb"],
+    "write_characteristic": "0000ff02-0000-1000-8000-00805f9b34fb",
+    "write_mode": "without_response",
+    "notify_characteristics": [
+      "0000ff01-0000-1000-8000-00805f9b34fb",
+      "0000ff03-0000-1000-8000-00805f9b34fb"
+    ],
+    "min_notify_subscriptions": 2,
+    "max_chunk_bytes": 180,
+    "pacing": { "chunk_delay_ms": 0, "boundary_bytes": 0, "boundary_delay_ms": 0 },
+    "timeouts": {
+      "find_ms": 30000,
+      "connect_ms": 25000,
+      "subscribe_ms": 10000,
+      "write_ms": 10000,
+      "flow_pause_ms": 20000,
+      "disconnect_ms": 10000
+    }
+  },
+  "raster": {
+    "width_dots": 384,
+    "dots_per_mm": 8.0,
+    "max_height": 4000,
+    "wire_packing": "msb_first_one_black"
+  },
+  "media": {
+    "kind": "continuous",
+    "description": "Continuous thermal roll, nominal 57 mm paper, about 48 mm printable"
+  },
+  "limits": { "max_copies": 20 },
+  "driver": {
+    "width_dots": 384,
+    "max_height": 4000,
+    "density_level": { "light": 0, "normal": 1, "dark": 2 },
+    "band_rows": 4000,
+    "activate_queries": false,
+    "feed_dots_per_mm": 8,
+    "feed": { "min_mm": 0, "max_mm": 30, "default_mm": 10, "calibrated_reduced": false },
+    "timing": { "status_timeout_ms": 5000, "settle_ms": 2000, "ready_poll_ms": 1000, "ready_deadline_ms": 60000 }
+  },
+  "default_density": "normal",
+  "verification": [],
+  "evidence": [
+    { "kind": "external", "reference": "docs/luckprinter-protocol.md", "summary": "MarvinQuevedo/s1print (MIT): credits, 200-byte packet limit and one raster command per page, printed over BLE from an iPhone on an S1_LYiN48D_GY unit, firmware V3.0.3, by that project. 255-row bands left blank stripes and ignoring the credits reset the printer. Not tested with NuPrint." },
+    { "kind": "external", "reference": "docs/luckprinter-protocol.md", "summary": "ChiaraCannolee/thermal-pocket-printer-basic pull request 1: a user reports DP_S1_8076_BLE, model S1, firmware V1.06, answering status and taking the test page over BLE." },
+    { "kind": "inferred", "reference": "docs/luckprinter-protocol.md", "summary": "The fault codes come from the vendor SDK as read by other projects; the wait times and feed limit are proposed." }
+  ]
+}

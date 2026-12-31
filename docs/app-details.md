@@ -6,6 +6,7 @@ The [user guide](user-guide.md) covers how to use NuPrint. This page records the
 
 - **SC03h** (lowercase, names starting `SC03h-`): the protocol has prior hardware evidence across Windows, macOS and Linux. The current desktop app has been exercised only in a Windows development build; paper output was not confirmed. See [validation](validation.md).
 - **Experimental models** are printers whose settings in the vendor's Android app are identical to the SC03h's. NuPrint shows them with an **Experimental** badge and asks you to confirm before you save one (in the CLI, pass `--allow-experimental`). They use the SC03h's tested settings but match only their own exact name, and NuPrint sends nothing until the printer shows the expected Bluetooth print service. [The APK printer catalog](apk-printer-models.md) lists these models and the evidence behind them.
+- **The Lidl Tronic / SilverCrest 5890** (`Mini Pocket Printer_BLE`), **Luck Jingle S1** (`PPS1_`, `DP_S1_`), **Seznik MiniX** (`Seznik MiniX_`) and **Crafts & Co 3128** (`C&Co 3128_BLE`) are experimental too, but speak a different protocol. [Its page](luckprinter-protocol.md) records where the details come from, which similar printers are left out and what still needs checking on hardware. Every 5890, and every 3128, has the same Bluetooth name, so with two of them nearby, turn one off.
 - **Everything else**, including uppercase names such as `SC03H-` or `X6H-` (which use different heat settings), shows up as an unknown device, and NuPrint never sends it print commands.
 
 If NuPrint doesn't list your model, run `nuprint inspect --device NAME --output inspect.json`. It records the printer's Bluetooth services without sending it any printer command.
@@ -58,7 +59,7 @@ If NuPrint's own queue worker fails (an internal error, not a printer problem), 
 
 ## Advanced printer settings
 
-**Printers → Advanced** is available for the SC03h and experimental printers. It edits heat for each darkness level, print speed, chunk size, pacing and every other tunable setting. The common ones have their own boxes, and the rest are in the JSON below them. Edits belong to that saved printer on this computer. They're always shown as **Experimental** and never change the built-in profile. You can't edit how the printer is recognised (its name match and protocol). **Reset to defaults** restores the built-in values, and **Export profile…** saves the settings as a complete profile file. A wrong value can make a print fail or waste paper.
+**Printers → Advanced** is available for the SC03h and experimental printers. It edits heat for each darkness level, print speed, chunk size, pacing and every other tunable setting the printer has. The common ones have their own boxes, and the rest are in the JSON below them. Edits belong to that saved printer on this computer. They're always shown as **Experimental** and never change the built-in profile. You can't edit how the printer is recognised (its name match and protocol). **Reset to defaults** restores the built-in values, and **Export profile…** saves the settings as a complete profile file. A wrong value can make a print fail or waste paper.
 
 ## Appearance
 
