@@ -17,7 +17,7 @@ The [user guide](user-guide.md#installing) shows how to get past the Windows and
 
 ## How releases are built
 
-Every installer is built by the [release workflow](../.github/workflows/release.yml) on GitHub-hosted runners, from a tagged commit of this repository's `master` branch. Changes reach `master` only through pull requests. Nothing is built or signed on a developer's computer.
+Every release installer is built by the [release workflow](../.github/workflows/release.yml) on GitHub-hosted runners, from a tagged commit of this repository's `master` branch. [Test builds](building.md#test-builds), published as pre-releases named `test-<number>`, come from the same workflow and carry an attestation, but can be built from another branch and are never code-signed. Changes reach `master` only through pull requests. Nothing is built or signed on a developer's computer.
 
 Each build job records a signed attestation for the files it produces. The attestation names the repository, the workflow, the commit and the run that built the file, and is kept by GitHub in the repository's [attestations](https://github.com/wapenshaw/nuprint/attestations) list.
 

@@ -87,6 +87,24 @@ The script requires the Windows SDK (`makeappx.exe`). Partner Center identity va
 
 Release asset names are `NuPrint_<v>_x64-setup.exe`, `NuPrint_<v>_aarch64.dmg`, `NuPrint_<v>_x64.dmg`, `NuPrint_<v>_amd64.deb`, `NuPrint-<v>-1.x86_64.rpm`, `NuPrint_<v>_amd64.AppImage`, `NuPrint_<v>_aarch64.app.tar.gz`, `NuPrint_<v>_x64.app.tar.gz`, `latest.json` and `SHA256SUMS`. See the [desktop specification](rust-desktop-spec.md) for the update and signing contract.
 
+## Test builds
+
+A test build lets someone try a branch, for example on a printer the maintainer doesn't own, without a release. Run the release workflow on that branch with **test** ticked:
+
+```sh
+gh workflow run release.yml --repo wapenshaw/nuprint --ref <branch> -f test=true
+```
+
+It builds the installers for every system and publishes them as a GitHub pre-release named after the run, such as `test-12`, with `-test-12` in the file names. The app shows its version as `1.6.0+test.12`, also in a diagnostics export.
+
+A test build stays out of everything users get: GitHub's latest release doesn't change, so neither do nuprint.app, `latest.json` and in-app updates, and nothing goes to winget or the Microsoft Store. It uses none of the signing or updater secrets, so the installers are unsigned. Anyone looking at the repository's Releases page can see it.
+
+It installs over an installed NuPrint and uses the same data folder. The app offers the next real release as usual. Delete a finished test build with its tag:
+
+```sh
+gh release delete test-12 --repo wapenshaw/nuprint --cleanup-tag
+```
+
 ## Checks
 
 These run without a printer:

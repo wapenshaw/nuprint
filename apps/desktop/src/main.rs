@@ -111,6 +111,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+/// The version shown in the app and in diagnostics, such as `1.6.0`, or `1.6.0+test.12` for a test
+/// build from the release workflow. The updater compares the plain version, so a test build is
+/// only offered a release newer than the one it was built from.
+fn app_version() -> String {
+    let version = env!("CARGO_PKG_VERSION");
+    match option_env!("NUPRINT_TEST_BUILD") {
+        Some(number) if !number.is_empty() => format!("{version}+test.{number}"),
+        _ => version.to_owned(),
+    }
+}
+
 /// Start the service on `base`. One NuPrint owns a data folder and its queue, so a further copy
 /// (for example for a second printer) takes `window-2`, `window-3` and so on, with printers of its
 /// own. Returns the service with its folder, and the copy's number.
@@ -122,7 +133,7 @@ fn start_service(base: PathBuf, sink: &Arc<dyn EventSink>) -> (Result<(AppServic
         let config = ServiceConfig {
             data_dir: Some(data_dir.clone()),
             pdfium_dirs: pdfium_dirs.clone(),
-            version: env!("CARGO_PKG_VERSION").into(),
+            version: app_version(),
         };
         match AppService::start(config, Arc::new(BleTransport::new()), sink.clone()) {
             Err(e) if e.code == ErrorCode::DataDirInUse && number < MAX_WINDOWS => number += 1,
