@@ -7,7 +7,7 @@ This page says which NuPrint downloads are signed, by what, and how to check one
 | Download | Signature | How to check it |
 | --- | --- | --- |
 | All installers, from the next release on | GitHub build provenance attestation | [Check a download](#check-a-download) |
-| Windows `NuPrint_<version>_x64-setup.exe` | Not code-signed | SmartScreen warns on first launch |
+| Windows `NuPrint_<version>_x64-setup.exe` | Not code-signed up to 1.6.0. Later releases are signed with the project's [Certum certificate](#windows-certificate) | SmartScreen warns on first launch |
 | Windows, from the Microsoft Store (not yet published) | Signed by Microsoft when the Store publishes it | Windows checks it on install; see [Microsoft Store](microsoft-store.md) |
 | macOS `.dmg` | Signed ad hoc, not notarized | Gatekeeper blocks the first launch |
 | Linux `.deb`, `.rpm` and AppImage | Attestation only | [Check a download](#check-a-download) |
@@ -21,7 +21,7 @@ Every installer is built by the [release workflow](../.github/workflows/release.
 
 Each build job records a signed attestation for the files it produces. The attestation names the repository, the workflow, the commit and the run that built the file, and is kept by GitHub in the repository's [attestations](https://github.com/wapenshaw/nuprint/attestations) list.
 
-When Windows signing is approved, the release workflow will sign `NuPrint.exe` and then the installer that contains it, and only after a project approver accepts each signing request. Only files built from this repository's source are signed with the project's certificate. Third-party files packaged with the app, such as `pdfium.dll` from [pdfium-binaries](https://github.com/bblanchon/pdfium-binaries), are shipped as their authors publish them and are not signed by NuPrint.
+The release workflow signs the Windows app, its uninstaller and then the installer that contains them, with a timestamp so the signatures outlast the certificate. The Windows build starts only after a project approver accepts it, and it fails rather than publish a file whose signature isn't valid. Only files built from this repository's source are signed with the project's certificate. Third-party files packaged with the app, such as `pdfium.dll` from [pdfium-binaries](https://github.com/bblanchon/pdfium-binaries), are shipped as their authors publish them and are not signed by NuPrint.
 
 ## Updates
 
@@ -40,6 +40,36 @@ gh attestation verify NuPrint_1.2.3_x64-setup.exe --repo wapenshaw/nuprint
 Use the installer's real file name. A good result lists the workflow and commit that built the file. If the command reports no matching attestation, the file was not built by NuPrint's release workflow: don't install it, and [report it](../SECURITY.md).
 
 `SHA256SUMS` in each release lists the checksum of every installer. It catches a damaged download, but it is published next to the installers, so it doesn't prove where they came from; the attestation does.
+
+## Windows certificate
+
+The certificate is Certum's Open Source Code Signing in the Cloud, issued to the maintainer as **Open Source Developer Siddharth Abbineni** and valid from 2026-12-31 to 2027-12-31. Its SHA-1 thumbprint is `EC985AC823B89310CAAEAC5804B660D865C970D4`. Its private key never leaves Certum's SimplySign service. For each release, the Windows build installs Certum's SimplySign Desktop (a pinned version and checksum), signs in after the app is compiled, signs, and signs out before anything else runs.
+
+SmartScreen can still warn about a signed installer until enough people have installed files signed with the same certificate. The warning then names the publisher instead of saying it is unknown.
+
+### Setting it up
+
+The build reads three values from the repository's `windows-signing` environment, which only `master` can use and which asks an approver before each Windows build:
+
+| Name | Kind | Value |
+| --- | --- | --- |
+| `CERTUM_EMAIL` | Secret | The SimplySign account's e-mail address |
+| `CERTUM_OTP_URI` | Secret | The whole `otpauth://totp/...` address in the account's QR code |
+| `CERTUM_CERT_SHA1` | Variable | The certificate's SHA-1 thumbprint: 40 digits, no spaces. Signing is off while it isn't set |
+
+1. In Certum's panel choose **Activate certificate**, a key stored in the cloud, **RSA** with at least 3072 bits, and the e-mail address for the SimplySign account.
+2. When the certificate is issued, Certum sends a link and, separately, a code. Open the link and enter the code to see a QR code. Scan it with the SimplySign phone app, and before closing the page also copy the `otpauth://` address the QR code contains: the phone app doesn't show it again.
+3. Store the values. The first two commands ask for the secret, so it stays out of the shell history:
+
+   ```sh
+   gh secret set CERTUM_EMAIL --env windows-signing
+   gh secret set CERTUM_OTP_URI --env windows-signing
+   gh variable set CERTUM_CERT_SHA1 --env windows-signing --body <thumbprint>
+   ```
+
+4. Run the release workflow by hand from `master` without a tag, which builds and signs without releasing, and check the installer it uploads.
+
+Together, the e-mail address and the `otpauth://` address can sign as NuPrint. Keep them nowhere else, delete any screenshot of the QR code, and if they leak, get a new QR code from Certum and ask Certum to revoke the certificate. A renewed certificate has a new thumbprint, so update `CERTUM_CERT_SHA1`.
 
 ## Team roles
 
