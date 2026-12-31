@@ -151,7 +151,8 @@ jobs:
   prune-caches:
     name: Delete superseded caches
     needs: rust
-    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+    # Without !cancelled(), GitHub skips this because Approval was skipped.
+    if: ${{ !cancelled() && needs.rust.result == 'success' && github.ref == 'refs/heads/master' }}
     runs-on: ubuntu-latest
     permissions:
       actions: write
