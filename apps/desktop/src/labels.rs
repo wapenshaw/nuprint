@@ -157,6 +157,12 @@ pub const QUICK_FIELDS: [(&str, &[&str]); 6] = [
     ("Delay between chunks (ms)", &["transport", "pacing", "chunk_delay_ms"]),
 ];
 
+/// The [`QUICK_FIELDS`] this printer has, by index: heat and print speed are not settings of every
+/// protocol, and adding one a driver doesn't know makes the profile invalid.
+pub fn quick_fields_of(base: &Value) -> Vec<usize> {
+    (0..QUICK_FIELDS.len()).filter(|i| get_path(base, QUICK_FIELDS[*i].1).is_some()).collect()
+}
+
 pub fn get_path<'a>(doc: &'a Value, path: &[&str]) -> Option<&'a Value> {
     path.iter().try_fold(doc, |node, key| node.get(*key))
 }

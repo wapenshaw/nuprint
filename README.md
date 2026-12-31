@@ -80,6 +80,8 @@ The [user guide](docs/user-guide.md) covers the queue, advanced printer settings
 | --- | --- |
 | ZEITEL **SC03h** (names starting `SC03h-`) | Hardware evidence exists for prior versions; the current desktop app's Windows development-build test is recorded in [validation](docs/validation.md). |
 | 34 models with the same vendor-app settings, such as X2h, X5h, X6h, SC04h, P1 and D1 | Experimental: offered with a badge and a confirmation, not yet tested on hardware |
+| Lidl Tronic / SilverCrest **Mini Pocket Printer 5890**, **Luck Jingle S1**, **Seznik MiniX** and **Crafts & Co 3128** | Experimental: they share another [protocol](docs/luckprinter-protocol.md), not yet tested on hardware with NuPrint |
+| Lidl Tronic **Mini Pocket Printer 558978**, the newer one, which shows up as `Thermo Printer` | Experimental: it has its own [protocol](docs/thermo-printer-protocol.md), not yet tested on hardware with NuPrint |
 
 Other printers show up as unknown devices and are never sent print commands. If you own one of the experimental models, a [printer report](https://github.com/wapenshaw/nuprint/issues/new/choose) is the fastest way to get it supported. See [supported printers](docs/user-guide.md#supported-printers) for the details.
 

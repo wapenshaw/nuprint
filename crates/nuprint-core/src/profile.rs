@@ -8,9 +8,12 @@ use std::sync::{Arc, PoisonError, RwLock};
 
 use nuprint_protocol::bitmap::MAX_PIXELS;
 use nuprint_protocol::iprint::{self, Iprint5178Driver, Iprint5178Params};
+use nuprint_protocol::luck::{self, LuckDriver, LuckParams};
+use nuprint_protocol::thermo::{self, ThermoDriver, ThermoParams};
 use nuprint_protocol::{Density, PrinterDriver};
 use nuprint_render::{MAX_TARGET_WIDTH, MIN_TARGET_WIDTH};
 use nuprint_transport::{Advertisement, Endpoint, ServiceInfo, Uuid, WriteMode};
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use crate::api::{ProfileMatch, ProfileSummary, SupportLevel};
@@ -25,12 +28,14 @@ macro_rules! builtin_profiles {
 }
 
 /// Profiles compiled into this build, by file name under `profiles/`. The verified SC03h comes
-/// first; the rest are experimental models whose APK settings match it (docs/apk-printer-models.md).
+/// first; the other `iprint` ones are experimental models whose APK settings match it
+/// (docs/apk-printer-models.md).
 pub const BUILTIN_PROFILES: &[&str] = builtin_profiles![
     "sc03h-iprint-384",
     "0019b-c-iprint-384",
     "click-print-iprint-384",
     "click-sound-iprint-384",
+    "crafts-co-3128-luckprinter-384",
     "d1-iprint-384",
     "dl-ge225-iprint-384",
     "dt1-0-iprint-384",
@@ -41,18 +46,22 @@ pub const BUILTIN_PROFILES: &[&str] = builtin_profiles![
     "gb03pl-iprint-384",
     "gb03sl-iprint-384",
     "ht0125-iprint-384",
+    "luck-jingle-s1-luckprinter-384",
     "luxorp-px10-iprint-384",
     "ml-mp-01-iprint-384",
     "mtpr26bk-iprint-384",
     "mvmt-ink-iprint-384",
     "p1-iprint-384",
     "p2-iprint-384",
+    "pocket-5890-luckprinter-384",
     "rossmann-iprint-384",
     "rt034h-iprint-384",
     "sc04h-iprint-384",
+    "seznik-minix-luckprinter-384",
     "seznikecho-iprint-384",
     "tcm690464-iprint-384",
     "td-11308-iprint-384",
+    "tronic-558978-thermo-384",
     "uxportmip-iprint-384",
     "x100-iprint-384",
     "x103h-iprint-384",
@@ -328,17 +337,28 @@ impl ModelProfile {
         profile.evidence.clear();
         profile.validate().map_err(|e| invalid(e.detail.clone().unwrap_or(e.message)))?;
         profile.check_custom_limits(base).map_err(invalid)?;
-        if base.protocol.id == iprint::PROTOCOL_ID {
-            let parse = |profile: &ModelProfile| {
-                serde_json::from_value::<Iprint5178Params>(profile.driver.clone()).map_err(|e| e.to_string())
-            };
-            parse(&profile).and_then(|edited| edited.check_edit(&parse(base)?)).map_err(invalid)?;
+        match base.protocol.id.as_str() {
+            iprint::PROTOCOL_ID => profile
+                .driver_params::<Iprint5178Params>()
+                .and_then(|edited| edited.check_edit(&base.driver_params()?))
+                .map_err(invalid)?,
+            luck::PROTOCOL_ID => {
+                profile.driver_params::<LuckParams>().and_then(|edited| edited.check_edit()).map_err(invalid)?;
+            }
+            thermo::PROTOCOL_ID => {
+                profile.driver_params::<ThermoParams>().and_then(|edited| edited.check_edit()).map_err(invalid)?;
+            }
+            _ => {}
         }
         Ok(profile)
     }
 
-    /// Limits on edited values that cannot work whatever the printer is; see
-    /// `Iprint5178Params::check_edit` for the protocol's own.
+    fn driver_params<T: DeserializeOwned>(&self) -> Result<T, String> {
+        serde_json::from_value(self.driver.clone()).map_err(|e| e.to_string())
+    }
+
+    /// Limits on edited values that cannot work whatever the printer is; each driver's
+    /// parameters have a `check_edit` for the protocol's own.
     fn check_custom_limits(&self, base: &ModelProfile) -> Result<(), String> {
         let name_len = self.display_name.trim().chars().count();
         if !(1..=MAX_CUSTOM_NAME_CHARS).contains(&name_len) || self.display_name.chars().any(char::is_control) {
@@ -396,9 +416,13 @@ impl ModelProfile {
     pub fn driver(&self) -> Result<Arc<dyn PrinterDriver>, String> {
         match self.protocol.id.as_str() {
             iprint::PROTOCOL_ID if self.protocol.version == iprint::PROTOCOL_VERSION => {
-                let params: Iprint5178Params =
-                    serde_json::from_value(self.driver.clone()).map_err(|e| e.to_string())?;
-                Ok(Arc::new(Iprint5178Driver::new(params)?))
+                Ok(Arc::new(Iprint5178Driver::new(self.driver_params()?)?))
+            }
+            luck::PROTOCOL_ID if self.protocol.version == luck::PROTOCOL_VERSION => {
+                Ok(Arc::new(LuckDriver::new(self.driver_params()?)?))
+            }
+            thermo::PROTOCOL_ID if self.protocol.version == thermo::PROTOCOL_VERSION => {
+                Ok(Arc::new(ThermoDriver::new(self.driver_params()?)?))
             }
             other => Err(format!("no built-in driver for protocol {other} v{}", self.protocol.version)),
         }
@@ -771,8 +795,7 @@ mod tests {
     fn experimental_profiles_copy_the_verified_sc03h_settings() {
         let r = registry();
         let sc03h = &r.get("sc03h-iprint-384").unwrap().profile;
-        let others: Vec<_> = r.all().filter(|p| p.profile.id != sc03h.id).collect();
-        assert_eq!(others.len(), BUILTIN_PROFILES.len() - 1);
+        let others = r.all().filter(|p| p.profile.id != sc03h.id && p.profile.protocol.id == iprint::PROTOCOL_ID);
         for p in others {
             let p = &p.profile;
             assert_eq!(p.driver, sc03h.driver, "{} driver differs from SC03h", p.id);
@@ -782,6 +805,63 @@ mod tests {
             for os in ["windows", "macos", "linux"] {
                 assert_eq!(p.support_on(os).0, SupportLevel::Experimental, "{} on {os}", p.id);
             }
+        }
+    }
+
+    #[test]
+    fn luckprinter_models_are_experimental_and_match_only_their_own_names() {
+        let r = registry();
+        for (name, id) in [
+            ("Mini Pocket Printer_BLE", "pocket-5890-luckprinter-384"),
+            ("PPS1_1A2B_BLE", "luck-jingle-s1-luckprinter-384"),
+            ("DP_S1_1A2B_BLE", "luck-jingle-s1-luckprinter-384"),
+            ("Seznik MiniX_1A2B_LE", "seznik-minix-luckprinter-384"),
+            ("C&Co 3128_BLE", "crafts-co-3128-luckprinter-384"),
+        ] {
+            let candidates = r.candidates(&adv(name));
+            assert_eq!(candidates.iter().map(|p| p.profile.id.as_str()).collect::<Vec<_>>(), [id], "{name}");
+            let profile = &candidates[0].profile;
+            for os in ["windows", "macos", "linux"] {
+                assert_eq!(profile.support_on(os).0, SupportLevel::Experimental, "{name} on {os}");
+            }
+            // The models differ only in how they take the raster and queries.
+            let pocket = id == "pocket-5890-luckprinter-384";
+            let expected = LuckParams {
+                band_rows: if pocket { 24 } else { 4000 },
+                activate_queries: pocket,
+                ..LuckParams::pocket_5890_reference()
+            };
+            assert_eq!(profile.driver_params::<LuckParams>().unwrap(), expected, "{name}");
+        }
+        // Label makers and wide printers of the same family that need other commands, another
+        // maker's generic name, and a different case.
+        for other in [
+            "ML Printer_BLE",
+            "FICHERO_5836_BLE",
+            "CRAFTS&CO|4777_BLE",
+            "LuckP_L2_1A2B",
+            "Seznik LabelX_8095",
+            "Mini Pocket Printer",
+            "Pocket Printer-1A2B",
+            "mini pocket printer_ble",
+        ] {
+            assert!(r.candidates(&adv(other)).is_empty(), "{other}");
+        }
+    }
+
+    #[test]
+    fn the_two_lidl_pocket_printers_are_told_apart_by_name() {
+        let r = registry();
+        let candidates = r.candidates(&adv("Thermo Printer"));
+        assert_eq!(candidates.iter().map(|p| p.profile.id.as_str()).collect::<Vec<_>>(), ["tronic-558978-thermo-384"]);
+        let profile = &candidates[0].profile;
+        assert_eq!(profile.driver_params::<ThermoParams>().unwrap(), ThermoParams::reference());
+        for os in ["windows", "macos", "linux"] {
+            assert_eq!(profile.support_on(os).0, SupportLevel::Experimental, "{os}");
+        }
+        // The vendor's app also takes names starting NLT, LX and CK, which nobody has tested.
+        for other in ["thermo printer", "Thermal Printer", "NLT-01", "LX-D02", "CK-11"] {
+            assert!(r.candidates(&adv(other)).is_empty(), "{other}");
         }
     }
 

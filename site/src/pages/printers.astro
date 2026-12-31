@@ -26,9 +26,10 @@ import { tag } from "../lib/release";
 
 <section class="guide-part">
 <h2 id="experimental">Experimental: {experimental.length} more models</h2>
-<p>These printers use the same settings as the SC03h in the maker's own phone app, but nobody has tried them with NuPrint on real hardware yet. NuPrint lists each one with an <strong>Experimental</strong> badge and asks you to confirm before you save it. Each model is matched by its exact Bluetooth name, so a lookalike never gets print commands by mistake.</p>
+<p>Nobody has tried these printers with NuPrint on real hardware yet. Most use the same settings as the SC03h in the maker's own phone app; the two Lidl Mini Pocket Printers, Luck Jingle S1, Seznik MiniX and Crafts &amp; Co 3128 follow what other open-source projects found out about them. NuPrint lists each one with an <strong>Experimental</strong> badge and asks you to confirm before you save it. Each model is matched by its exact Bluetooth name, so a lookalike never gets print commands by mistake.</p>
 <PrinterTable printers={experimental} />
 <p>Names that differ only by letter case, such as <code>X5h-</code> and <code>X5H-</code>, are different printers. Only the spelling in the table is offered.</p>
+<p>Lidl has sold two different pocket printers under nearly the same name. The Bluetooth name tells them apart: <code>Mini Pocket Printer_BLE</code> is the model 5890, and <code>Thermo Printer</code> is the newer one, with IAN 558978 on its label.</p>
 </section>
 
 <section class="guide-part">
