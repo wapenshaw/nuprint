@@ -1,9 +1,20 @@
 name: CI
 
-# Pull requests only: master moves by rebasing a pull request that already
-# passed, so a run on the push would repeat the same checks.
+# Checks run on pull requests only: master moves by rebasing a pull request that
+# already passed. A run on master compiles without testing, to fill the cache of
+# dependencies: GitHub lets a pull request use master's caches but not another
+# pull request's. It is needed when something in the cache's key changes, or by
+# hand after a quiet week, when GitHub deletes an unused cache.
 on:
   pull_request:
+  push:
+    branches: [master]
+    paths:
+      - "**/Cargo.toml"
+      - Cargo.lock
+      - rust-toolchain.toml
+      - .github/workflows/ci.yml
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -14,6 +25,9 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  # Backtraces keep their line numbers. The rest is for debuggers, and nearly
+  # doubles what is compiled, linked and cached.
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
 
 jobs:
   # Same-repository pull requests from anyone but the maintainer (Renovate,
@@ -44,6 +58,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
         run: |
+          if [ -z "$PR" ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename' > files.txt
           cat files.txt
           if grep -qvE '^(site/|\.github/workflows/site\.yml$)' files.txt; then
@@ -92,8 +110,12 @@ jobs:
         if: env.CODE == 'true'
         run: rustup toolchain install
 
+      # Only master saves. A pull request's own copy would help nobody else, take a
+      # minute to upload and push the release builds' caches out of the 10 GB limit.
       - uses: Swatinem/rust-cache@v2
         if: env.CODE == 'true'
+        with:
+          save-if: ${{ github.ref == 'refs/heads/master' }}
 
       - name: Fetch PDFium
         if: env.CODE == 'true' && runner.os != 'Windows'
@@ -113,7 +135,7 @@ jobs:
 
       - name: Test
         if: env.CODE == 'true'
-        run: cargo test --workspace --locked
+        run: cargo test --workspace --locked ${{ github.event_name != 'pull_request' && '--no-run' || '' }}
         env:
           # PDFium was fetched above, so a PDF test must not skip itself.
           NUPRINT_REQUIRE_PDFIUM: "1"
@@ -125,7 +147,7 @@ jobs:
   python-reference:
     name: Python reference
     needs: [approval, changes]
-    if: ${{ !cancelled() && (needs.approval.result == 'success' || needs.approval.result == 'skipped') && needs.changes.outputs.code == 'true' }}
+    if: ${{ !cancelled() && (needs.approval.result == 'success' || needs.approval.result == 'skipped') && github.event_name == 'pull_request' && needs.changes.outputs.code == 'true' }}
     runs-on: windows-latest
     defaults:
       run:
