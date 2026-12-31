@@ -5,6 +5,13 @@ do not edit it by hand. Versions follow semver and match the workspace
 `version` in `Cargo.toml`, `apps/desktop/package.json` and
 `apps/desktop/src-tauri/tauri.conf.json`.
 
+## [1.6.2](https://github.com/wapenshaw/nuprint/compare/v1.6.1...v1.6.2) (2026-12-31)
+
+
+### Bug Fixes
+
+* **windows:** start without the visual c++ runtime ([36932f2](https://github.com/wapenshaw/nuprint/commit/36932f2dcf861ea99af36386f0a7f26d74c4ac2d))
+
 ## [1.6.1](https://github.com/wapenshaw/nuprint/compare/v1.6.0...v1.6.1) (2026-12-31)
 
 
