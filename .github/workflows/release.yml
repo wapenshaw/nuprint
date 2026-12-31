@@ -129,17 +129,17 @@ jobs:
           rustup toolchain install
           rustup target add ${{ matrix.target }}
 
-      # Compiled dependencies and the packaging tools from the last build, one cache per
-      # target (both Macs run on the same runner image). GitHub keeps a branch's caches
-      # to that branch, and this workflow never runs for pull requests, so only master's
-      # own release builds fill the cache a release uses. A test build of a branch reads it.
+      # Compiled dependencies and the packaging tools from the last build. Not on a Mac:
+      # after restoring them, cargo-packager takes about half an hour to start, for a reason
+      # not found yet, and building without them takes a few minutes longer. GitHub keeps a
+      # branch's caches to that branch, and this workflow never runs for pull requests, so
+      # only master's own release builds fill the cache a release uses. A test build of a
+      # branch reads it.
       - uses: Swatinem/rust-cache@v2
+        if: runner.os != 'macOS'
         with:
           key: ${{ matrix.target }}
           save-if: ${{ github.ref == 'refs/heads/master' }}
-          # On a Mac, a cargo-packager from the cache takes about half an hour to start.
-          # Installing it again takes four minutes.
-          cache-bin: ${{ runner.os != 'macOS' }}
 
       # Node runs the update signer and writes the update manifest entries.
       - uses: actions/setup-node@v7
