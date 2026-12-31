@@ -23,7 +23,7 @@ On Windows, the easiest way is the [Microsoft Store](https://apps.microsoft.com/
 
 A Store copy and an installer copy keep separate printers and queues; to switch, uninstall the one you're leaving.
 
-The installers aren't code-signed yet, so the first launch needs one extra step. On Windows, if SmartScreen warns about an unrecognised app, choose **More info → Run anyway**. On macOS, open **System Settings → Privacy & Security** and choose **Open Anyway** for NuPrint.
+The first launch may need one extra step. On Windows, if SmartScreen warns about an unrecognised app, choose **More info → Run anyway**. Installers after 1.6.0 are signed as **Open Source Developer Siddharth Abbineni**, but Windows can still warn while they are new to it. The Mac app isn't notarized, so on macOS open **System Settings → Privacy & Security** and choose **Open Anyway** for NuPrint.
 
 On Linux, NuPrint needs BlueZ 5.80 or newer (check with `bluetoothctl --version`), so Ubuntu 24.04 and older can't reach the printer. An AppImage needs no install: make it executable (`chmod +x`, or **Allow executing as program** in its properties) and open it. Whichever file you use, run these once so NuPrint can reach the printer ([why](linux.md)):
 

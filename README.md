@@ -61,7 +61,7 @@ NuPrint is one Rust desktop app, built with GPUI, plus the `nuprint` CLI. The de
 
 ### Signing
 
-The installers aren't code-signed yet, so Windows and macOS warn on first launch; the [user guide](docs/user-guide.md#installing) shows how to get past the warning. The [Microsoft Store](https://apps.microsoft.com/detail/9NW47STT70BG) version is signed by the Store and shows no warning; see [Microsoft Store](docs/microsoft-store.md). The Mac apps are not notarized, which needs a paid Apple developer account.
+Up to 1.6.0 the installers aren't code-signed, so Windows and macOS warn on first launch. From the next release on, the Windows installer is signed as **Open Source Developer Siddharth Abbineni**, though SmartScreen may keep warning until enough people have installed it. The [user guide](docs/user-guide.md#installing) shows how to get past the warning. The [Microsoft Store](https://apps.microsoft.com/detail/9NW47STT70BG) version is signed by the Store and shows no warning; see [Microsoft Store](docs/microsoft-store.md). The Mac apps are not notarized, which needs a paid Apple developer account.
 
 From the next release on, every installer comes with a GitHub build attestation: a signed record that it was built by NuPrint's release workflow from this repository. [Check a download](docs/code-signing.md#check-a-download) shows how to verify one, and the [code signing policy](docs/code-signing.md) has the details.
 
