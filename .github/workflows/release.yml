@@ -9,6 +9,11 @@ name: Release
 #
 # A manual run builds every installer without releasing anything; give it a
 # tag to rebuild and replace the installers of that existing release.
+#
+# A manual run with "test" ticked, from any branch, publishes a test build: unsigned
+# installers on a GitHub pre-release tagged test-<run number>. It uses no secret and
+# writes no update manifest, and GitHub never treats a pre-release as the latest
+# release, so installed copies, nuprint.app, winget and the Store don't see it.
 on:
   push:
     branches: [master]
@@ -17,6 +22,10 @@ on:
       tag:
         description: "Existing release to rebuild (vX.Y.Z); empty builds only"
         required: false
+      test:
+        description: "Publish a test build of this branch as a pre-release"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -71,7 +80,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     # Only the Windows build has one: it holds the code signing account, and only master
     # can use it (docs/code-signing.md). Empty means none.
-    environment: ${{ matrix.environment }}
+    # A test build comes from any branch and is not signed, so it uses none either.
+    environment: ${{ !inputs.test && matrix.environment || '' }}
     # id-token and attestations: write let the job sign build provenance for its installers.
     permissions:
       contents: read
@@ -79,7 +89,16 @@ jobs:
       attestations: write
     env:
       TAG: ${{ needs.release-please.outputs.tag || inputs.tag }}
+      # The number the app shows after its version; empty for a release.
+      NUPRINT_TEST_BUILD: ${{ inputs.test && github.run_number || '' }}
     steps:
+      - name: A test build has no release tag
+        if: inputs.test && env.TAG != ''
+        shell: bash
+        run: |
+          echo "::error::Give either a tag to rebuild or test, not both"
+          exit 1
+
       - uses: actions/checkout@v7
         with:
           ref: ${{ env.TAG || github.sha }}
@@ -322,11 +341,11 @@ jobs:
       # this run's microsoft-store artifact for Partner Center (docs/microsoft-store.md),
       # not attached to the release.
       - name: Build Store package
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && !inputs.test
         shell: pwsh
         run: ./scripts/package-msix.ps1 -Exe target/${{ matrix.target }}/release/nuprint-desktop.exe
       - name: Keep Store package
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && !inputs.test
         uses: actions/upload-artifact@v7
         with:
           name: microsoft-store
@@ -346,6 +365,7 @@ jobs:
       # those copies ignore the label. This writes this platform's entries to updates/, and
       # the publish job joins them.
       - name: Updater files
+        if: ${{ !inputs.test }}
         shell: bash
         env:
           TARGET: ${{ matrix.target }}
@@ -394,13 +414,51 @@ jobs:
           path: dist/*
 
       - uses: actions/upload-artifact@v7
+        if: ${{ !inputs.test }}
         with:
           name: updates-${{ matrix.target }}
           path: updates/*
 
+  # Test builds only. The file names say which build they are, so nobody mistakes one for
+  # the release it is based on. Everything else that publishes needs the publish job,
+  # which a test build skips.
+  publish-test:
+    name: Publish test build
+    needs: build
+    if: always() && needs.build.result == 'success' && inputs.test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: test-${{ github.run_number }}
+      BRANCH: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: installers-*
+          path: dist
+          merge-multiple: true
+      - name: Publish pre-release
+        working-directory: dist
+        run: |
+          rm -f -- *.app.tar.gz # Only the updater installs these.
+          version=$(ls NuPrint_*_x64-setup.exe | sed 's/^NuPrint_\(.*\)_x64-setup\.exe$/\1/')
+          for file in *; do mv -- "$file" "${file/$version/$version-$TAG}"; done
+          sha256sum -- * > SHA256SUMS && cat SHA256SUMS
+          cat > ../notes.md <<EOF
+          For testing one change, not a release. Built from \`$BRANCH\` at $GITHUB_SHA, based on NuPrint $version.
+
+          - Installing it replaces an installed NuPrint $version and keeps its printers and queue. To go back, install the [latest release](https://github.com/$GITHUB_REPOSITORY/releases/latest) over it.
+          - The installers are not signed, so Windows and macOS warn on the first start.
+          - Settings → Updates offers the next NuPrint release, which may not include this change yet.
+          EOF
+          gh release create --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "Test build ${TAG#test-} ($BRANCH)" --notes-file ../notes.md -- "$TAG" *
+
   publish:
     needs: [release-please, build]
-    if: always() && needs.build.result == 'success' && (needs.release-please.outputs.created == 'true' || inputs.tag != '')
+    if: always() && !inputs.test && needs.build.result == 'success' && (needs.release-please.outputs.created == 'true' || inputs.tag != '')
     runs-on: ubuntu-latest
     permissions:
       contents: write
