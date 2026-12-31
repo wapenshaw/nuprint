@@ -269,16 +269,16 @@ impl NuPrint {
         let json = adv.json.read(cx).value();
         let parsed_ok = serde_json::from_str::<Value>(&json).is_ok_and(|v| v.is_object());
         let mut any_invalid = !parsed_ok;
-        let fields: Vec<Div> = QUICK_FIELDS
+        let fields: Vec<Div> = adv
+            .quick
             .iter()
-            .enumerate()
-            .map(|(index, (label, _))| {
-                let value = adv.quick[index].read(cx).value();
-                let (lo, hi) = quick_range(index, adv.base.as_ref());
+            .map(|(index, field)| {
+                let value = field.read(cx).value();
+                let (lo, hi) = quick_range(*index, adv.base.as_ref());
                 let invalid =
                     !value.is_empty() && value.trim().parse::<u64>().ok().is_none_or(|n| !(lo..=hi).contains(&n));
                 any_invalid |= invalid;
-                v_flex().gap(dp(4.)).child(field_label(*label, p)).child(Input::new(&adv.quick[index])).when(
+                v_flex().gap(dp(4.)).child(field_label(QUICK_FIELDS[*index].0, p)).child(Input::new(field)).when(
                     invalid,
                     |d| {
                         d.child(
@@ -293,8 +293,9 @@ impl NuPrint {
             .collect();
         let changed = json != adv.doc.current_json.as_str();
         let mono = cx.theme().mono_font_family.clone();
+        let row_count = fields.len().div_ceil(3);
         let mut rows = fields.into_iter();
-        let grid = v_flex().gap(dp(12.)).children((0..2).map(|_| {
+        let grid = v_flex().gap(dp(12.)).children((0..row_count).map(|_| {
             h_flex()
                 .gap(dp(16.))
                 .items_start()

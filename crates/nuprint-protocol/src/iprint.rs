@@ -51,10 +51,10 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-use crate::MonoBitmap;
 use crate::driver::{
-    CompletionPolicy, Density, DeviceInfo, DiagnosticQuery, ExchangePlan, FeedCapability, NotificationDecoder,
-    PlanStep, PrintRequest, PrinterDriver, ProtocolError, ProtocolEvent, StatusFlag, StatusReport,
+    CompletionPolicy, Density, DeviceInfo, DiagnosticQuery, ExchangePlan, FeedCapability, FlowControl,
+    MAX_EDITED_FEED_MM, NotificationDecoder, PlanStep, PrintRequest, PrinterDriver, ProtocolError, ProtocolEvent,
+    StatusFlag, StatusReport, StatusTiming, check_raster,
 };
 
 pub const PROTOCOL_ID: &str = "iprint-5178";
@@ -271,15 +271,6 @@ impl NotificationDecoder for Iprint5178Decoder {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Iprint5178Timing {
-    pub status_timeout_ms: u64,
-    pub settle_ms: u64,
-    pub ready_poll_ms: u64,
-    pub ready_deadline_ms: u64,
-}
-
 /// Model parameters supplied by a reviewed profile.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -300,7 +291,7 @@ pub struct Iprint5178Params {
     /// Largest A1 distance per command; the verified sequence used two 48-step commands.
     pub feed_command_max_steps: u16,
     pub feed: FeedCapability,
-    pub timing: Iprint5178Timing,
+    pub timing: StatusTiming,
 }
 
 impl Iprint5178Params {
@@ -318,7 +309,7 @@ impl Iprint5178Params {
             feed_steps_per_mm: 8,
             feed_command_max_steps: 48,
             feed: FeedCapability { min_mm: 0, max_mm: 12, default_mm: 12, calibrated_reduced: false },
-            timing: Iprint5178Timing {
+            timing: StatusTiming {
                 status_timeout_ms: 3000,
                 settle_ms: 2000,
                 ready_poll_ms: 1000,
@@ -382,21 +373,7 @@ impl Iprint5178Params {
         if self.feed.max_mm > MAX_EDITED_FEED_MM {
             return Err(format!("feed.max_mm must be at most {MAX_EDITED_FEED_MM}."));
         }
-        let t = &self.timing;
-        if !(MIN_EDITED_WAIT_MS..=MAX_EDITED_STATUS_WAIT_MS).contains(&t.status_timeout_ms)
-            || t.ready_poll_ms < MIN_EDITED_POLL_MS
-        {
-            return Err(format!(
-                "status_timeout_ms must be {MIN_EDITED_WAIT_MS}–{MAX_EDITED_STATUS_WAIT_MS} and ready_poll_ms at least {MIN_EDITED_POLL_MS}."
-            ));
-        }
-        if t.ready_deadline_ms < t.ready_poll_ms || t.ready_deadline_ms > MAX_EDITED_READY_DEADLINE_MS {
-            return Err(format!("ready_deadline_ms must be from ready_poll_ms up to {MAX_EDITED_READY_DEADLINE_MS}."));
-        }
-        if t.settle_ms > MAX_EDITED_READY_DEADLINE_MS {
-            return Err(format!("settle_ms must be at most {MAX_EDITED_READY_DEADLINE_MS}."));
-        }
-        Ok(())
+        self.timing.check_edit()
     }
 }
 
@@ -404,15 +381,6 @@ impl Iprint5178Params {
 const HEAT_FLOOR_DIVISOR: u32 = 4;
 /// ...or rise above twice it.
 const HEAT_CEILING_FACTOR: u32 = 2;
-/// More than this much extra paper per job is never intended.
-const MAX_EDITED_FEED_MM: u16 = 50;
-/// A status reply cannot arrive faster than this...
-const MIN_EDITED_WAIT_MS: u64 = 500;
-/// ...and one that has not arrived after this long is not coming.
-const MAX_EDITED_STATUS_WAIT_MS: u64 = 60_000;
-/// Polling faster than this only spins.
-const MIN_EDITED_POLL_MS: u64 = 100;
-const MAX_EDITED_READY_DEADLINE_MS: u64 = 600_000;
 
 pub struct Iprint5178Driver {
     params: Iprint5178Params,
@@ -433,10 +401,7 @@ impl Iprint5178Driver {
     ///
     /// [`ProtocolError::FeedOutOfRange`] when `feed_mm` is outside the profile's feed bounds.
     pub fn feed_steps(&self, feed_mm: u16) -> Result<u16, ProtocolError> {
-        let feed = self.params.feed;
-        if !feed.contains(feed_mm) {
-            return Err(ProtocolError::FeedOutOfRange { min: feed.min_mm, max: feed.max_mm });
-        }
+        self.params.feed.check(feed_mm)?;
         Ok(feed_mm * self.params.feed_steps_per_mm)
     }
 
@@ -447,21 +412,8 @@ impl Iprint5178Driver {
     /// [`ProtocolError::InvalidRaster`] unless the bitmap is exactly the profile width and
     /// between one row and the profile's maximum height.
     pub fn wire_rows(&self, request: &PrintRequest<'_>) -> Result<Vec<Vec<u8>>, ProtocolError> {
-        self.check_raster(request.bitmap)?;
+        check_raster(request.bitmap, self.params.width_dots, self.params.max_height)?;
         Ok(request.bitmap.rows().map(|row| row.iter().map(|b| b.reverse_bits()).collect()).collect())
-    }
-
-    fn check_raster(&self, bitmap: &MonoBitmap) -> Result<(), ProtocolError> {
-        if bitmap.width() != self.params.width_dots || !(1..=self.params.max_height).contains(&bitmap.height()) {
-            return Err(ProtocolError::InvalidRaster(format!(
-                "Expected a monochrome {}-dot-wide image, 1–{} rows (got {} × {})",
-                self.params.width_dots,
-                self.params.max_height,
-                bitmap.width(),
-                bitmap.height()
-            )));
-        }
-        Ok(())
     }
 
     /// Exact byte stream for one page, identical to the Python reference `print_job()`.
@@ -497,7 +449,8 @@ impl Iprint5178Driver {
             .get(&request.density)
             .ok_or_else(|| ProtocolError::UnsupportedDensity(request.density.as_str().into()))?;
         let bitmap = request.bitmap;
-        self.check_raster(bitmap)?; // Validate completely before producing anything.
+        // Validate completely before producing anything.
+        check_raster(bitmap, self.params.width_dots, self.params.max_height)?;
         let feeds = usize::from(steps.div_ceil(self.params.feed_command_max_steps));
         let row_frame = bitmap.stride() + FRAME_OVERHEAD;
         let mut out = Vec::with_capacity(bitmap.height() as usize * row_frame + (6 + feeds) * (FRAME_OVERHEAD + 2));
@@ -535,8 +488,12 @@ impl PrinterDriver for Iprint5178Driver {
         Box::new(Iprint5178Decoder { frames: FrameDecoder::new() })
     }
 
-    fn status_query(&self) -> Option<Vec<u8>> {
-        Some(command(opcode::STATUS, &[0x00]))
+    fn flow_control(&self) -> FlowControl {
+        FlowControl::PauseResume
+    }
+
+    fn status_query(&self) -> Option<Vec<Vec<u8>>> {
+        Some(vec![command(opcode::STATUS, &[0x00])])
     }
 
     fn status_timeout(&self) -> Duration {
@@ -544,7 +501,8 @@ impl PrinterDriver for Iprint5178Driver {
     }
 
     fn diagnostic_queries(&self) -> Vec<DiagnosticQuery> {
-        vec![DiagnosticQuery { name: "device_info", bytes: command(opcode::DEVICE_INFO, &[0x00]), required: false }]
+        let writes = vec![command(opcode::DEVICE_INFO, &[0x00])];
+        vec![DiagnosticQuery { name: "device_info", writes, required: false }]
     }
 
     fn densities(&self) -> Vec<Density> {
