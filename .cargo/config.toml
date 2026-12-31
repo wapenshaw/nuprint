@@ -1,0 +1,4 @@
+# Windows builds contain Microsoft's C++ runtime. Without this the app needs
+# VCRUNTIME140.dll, which a PC has only once some other program has installed it.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

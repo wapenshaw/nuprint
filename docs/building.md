@@ -4,7 +4,9 @@ NuPrint has one Rust desktop app and a `nuprint` command-line tool. The desktop 
 
 ## Requirements
 
-Use the pinned Rust toolchain from `rust-toolchain.toml`. Fetch the pinned PDFium build once before PDF previews or packaging:
+Use the pinned Rust toolchain from `rust-toolchain.toml`. Windows builds include Microsoft's C++ runtime (`.cargo/config.toml`), so NuPrint starts on PCs that don't have it. A `RUSTFLAGS` variable replaces that setting.
+
+Fetch the pinned PDFium build once before PDF previews or packaging:
 
 ```powershell
 .\scripts\fetch-pdfium.ps1           # macOS/Linux: ./scripts/fetch-pdfium.sh

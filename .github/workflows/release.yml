@@ -183,6 +183,11 @@ jobs:
             cargo about generate --locked --fail -m apps/desktop/Cargo.toml -o target/desktop-licenses/Libraries.txt about.hbs
           fi
           cargo build -p nuprint-desktop --release --locked --target "$TARGET"
+          # See .cargo/config.toml, which a tag from before it doesn't have.
+          if [ "$RUNNER_OS" = Windows ] && [ -f .cargo/config.toml ] && grep -aqi 'vcruntime140' "target/$TARGET/release/nuprint-desktop.exe"; then
+            echo "::error::The app needs VCRUNTIME140.dll, which many PCs don't have"
+            exit 1
+          fi
 
       # The certificate's private key stays in Certum's cloud. SimplySign Desktop makes it
       # usable by signtool once signed in with the account's e-mail and a one-time code,
