@@ -54,6 +54,7 @@ jobs:
             os: windows-latest
             target: x86_64-pc-windows-msvc
             pdfium: win-x64
+            environment: windows-signing
           - name: macOS Apple silicon
             os: macos-latest
             target: aarch64-apple-darwin
@@ -68,6 +69,9 @@ jobs:
             target: x86_64-unknown-linux-gnu
             pdfium: linux-x64
     runs-on: ${{ matrix.os }}
+    # Only the Windows build has one: it holds the code signing account, and the job waits
+    # for a reviewer's approval before it starts (docs/code-signing.md). Empty means none.
+    environment: ${{ matrix.environment }}
     # id-token and attestations: write let the job sign build provenance for its installers.
     permissions:
       contents: read
@@ -133,20 +137,11 @@ jobs:
           cargo install cargo-packager --version 0.11.8 --locked
           if [ "$RUNNER_OS" = Linux ]; then cargo install cargo-generate-rpm --version 0.21.1 --locked; fi
 
-      # cargo-packager reads its settings from apps/desktop/Cargo.toml, which takes PDFium
-      # from target/desktop-pdfium, and cargo-generate-rpm the same layout. Every file is
-      # renamed to the names earlier releases used, which the site, winget and installed
-      # copies' updaters expect. On macOS cargo-packager signs only with the identity in
-      # that config and there is no Developer ID yet, so the bundle is signed ad hoc here,
-      # which makes Gatekeeper offer "Open Anyway" instead of calling it damaged.
-      - name: Build installers
+      - name: Build the app
         shell: bash
         env:
           TARGET: ${{ matrix.target }}
           PDFIUM: vendor/pdfium/${{ matrix.pdfium }}
-          # linuxdeploy's AppImage plugin is itself an AppImage, and without FUSE it
-          # fails with exit code 127 unless it unpacks itself instead.
-          APPIMAGE_EXTRACT_AND_RUN: 1
         run: |
           case "$RUNNER_OS" in
             Windows) lib="$PDFIUM/bin/pdfium.dll" ;;
@@ -156,10 +151,123 @@ jobs:
           mkdir -p target/desktop-pdfium dist
           cp "$lib" "$PDFIUM/LICENSE" target/desktop-pdfium/
           cargo build -p nuprint-desktop --release --locked --target "$TARGET"
+
+      # The certificate's private key stays in Certum's cloud. SimplySign Desktop makes it
+      # usable by signtool once signed in with the account's e-mail and a one-time code,
+      # worked out here from the otpauth:// address of the account's QR code. /autologin is
+      # undocumented: it closes the app when the sign-in is refused, and otherwise adds the
+      # certificate to the user's store. It runs after the build, so no build script runs
+      # while the certificate is usable. The code is inline because a manual rebuild checks
+      # out the release's own tag, which may be older than this step.
+      - name: Sign in to Certum
+        if: runner.os == 'Windows' && vars.CERTUM_CERT_SHA1 != ''
+        shell: pwsh
+        env:
+          CERT_SHA1: ${{ vars.CERTUM_CERT_SHA1 }}
+          CERTUM_EMAIL: ${{ secrets.CERTUM_EMAIL }}
+          CERTUM_OTP_URI: ${{ secrets.CERTUM_OTP_URI }}
+          SIMPLYSIGN_VERSION: 9.4.5.95
+          SIMPLYSIGN_SHA256: 6309e8b46f1f4e786288e777aef515a2c30d885165b71a21191e9941badebd6b
+        run: |
+          $ProgressPreference = "SilentlyContinue"
+          if ($env:CERT_SHA1 -notmatch '^[0-9a-fA-F]{40}$') { throw "CERTUM_CERT_SHA1 must be the certificate's 40-digit SHA-1 thumbprint, without spaces" }
+          if (-not $env:CERTUM_EMAIL) { throw "The CERTUM_EMAIL secret is not set" }
+
+          function Get-Code([string]$OtpUri, [long]$Counter) {
+            $query = [System.Web.HttpUtility]::ParseQueryString(([Uri]$OtpUri).Query)
+            $bits = -join ($query["secret"].TrimEnd("=").ToUpperInvariant().ToCharArray() | ForEach-Object {
+              $value = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".IndexOf($_)
+              if ($value -lt 0) { throw "The secret in CERTUM_OTP_URI is not base32" }
+              [Convert]::ToString($value, 2).PadLeft(5, "0")
+            })
+            $key = [byte[]]@(for ($i = 0; $i + 8 -le $bits.Length; $i += 8) { [Convert]::ToByte($bits.Substring($i, 8), 2) })
+            $message = [BitConverter]::GetBytes($Counter)
+            [Array]::Reverse($message)
+            $hash = switch ($query["algorithm"] ?? "SHA1") {
+              "SHA1" { [Security.Cryptography.HMACSHA1]::HashData($key, $message) }
+              "SHA256" { [Security.Cryptography.HMACSHA256]::HashData($key, $message) }
+              "SHA512" { [Security.Cryptography.HMACSHA512]::HashData($key, $message) }
+              default { throw "CERTUM_OTP_URI uses an unknown algorithm" }
+            }
+            $offset = $hash[-1] -band 15
+            $number = [byte[]]$hash[$offset..($offset + 3)]
+            $number[0] = $number[0] -band 127
+            [Array]::Reverse($number)
+            $digits = [int]($query["digits"] ?? 6)
+            ([BitConverter]::ToInt32($number) % [long][Math]::Pow(10, $digits)).ToString().PadLeft($digits, "0")
+          }
+
+          $otpUri = "$env:CERTUM_OTP_URI".Trim()
+          if ($otpUri -notmatch '^otpauth://totp/.*[?&]secret=') { throw "The CERTUM_OTP_URI secret must be the whole otpauth://totp/... address" }
+          $period = if ($otpUri -match '[?&]period=(\d+)') { [int]$Matches[1] } else { 30 }
+
+          $msi = "$env:RUNNER_TEMP\SimplySignDesktop.msi"
+          Invoke-WebRequest "https://files.certum.eu/software/SimplySignDesktop/Windows/$env:SIMPLYSIGN_VERSION/SimplySignDesktop-$env:SIMPLYSIGN_VERSION-64-bit-en.msi" -OutFile $msi -MaximumRetryCount 3 -RetryIntervalSec 10
+          if ((Get-FileHash $msi).Hash -ne $env:SIMPLYSIGN_SHA256) { throw "SimplySign Desktop does not match its pinned SHA-256" }
+          $install = Start-Process msiexec -ArgumentList "/i `"$msi`" /qn /norestart" -Wait -PassThru
+          if ($install.ExitCode -notin 0, 3010) { throw "Installing SimplySign Desktop failed with exit code $($install.ExitCode)" }
+
+          function Get-StoreCertificates {
+            $store = [Security.Cryptography.X509Certificates.X509Store]::new("My", "CurrentUser")
+            $store.Open("ReadOnly")
+            $store.Certificates
+            $store.Close()
+          }
+
+          # A code is accepted once, so a second try waits for the next one. Two tries at
+          # most: a wrong secret must not lock the account.
+          $used = -1
+          foreach ($try in 1, 2) {
+            Get-Process SimplySignDesktop -ErrorAction Ignore | Stop-Process -Force
+            do {
+              Start-Sleep -Seconds 1
+              $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+              $counter = [long][Math]::Floor($now / $period)
+            } while ($counter -eq $used -or $now % $period -gt $period / 3)
+            $used = $counter
+            $app = Start-Process "$env:ProgramFiles\Certum\SimplySign Desktop\SimplySignDesktop.exe" -ArgumentList "/autologin", $env:CERTUM_EMAIL.Trim(), (Get-Code $otpUri $counter) -PassThru
+            $deadline = (Get-Date).AddSeconds(90)
+            do {
+              Start-Sleep -Seconds 2
+              $certificate = Get-StoreCertificates | Where-Object Thumbprint -eq $env:CERT_SHA1
+            } until ($certificate -or $app.HasExited -or (Get-Date) -gt $deadline)
+            if ($certificate) {
+              Write-Host "Signing as $($certificate.Subject), valid until $($certificate.NotAfter.ToString('yyyy-MM-dd'))"
+              exit 0
+            }
+            Write-Host "Try ${try}: $($app.HasExited ? 'SimplySign refused the sign-in' : 'signed in, but the certificate did not appear')"
+          }
+          Get-StoreCertificates | ForEach-Object { Write-Host "In the store: $($_.Thumbprint) $($_.Subject)" }
+          throw "Certificate $env:CERT_SHA1 is not available; see docs/code-signing.md"
+
+      # cargo-packager reads its settings from apps/desktop/Cargo.toml, which takes PDFium
+      # from target/desktop-pdfium, and cargo-generate-rpm the same layout. Every file is
+      # renamed to the names earlier releases used, which the site, winget and installed
+      # copies' updaters expect. On Windows, given a certificate, it signs the app, the
+      # uninstaller and then the installer; the setting is added only here, so that local
+      # packaging works without the certificate. On macOS cargo-packager signs only with
+      # the identity in that config and there is no Developer ID yet, so the bundle is
+      # signed ad hoc here, which makes Gatekeeper offer "Open Anyway" instead of calling
+      # it damaged.
+      - name: Build installers
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          CERT_SHA1: ${{ vars.CERTUM_CERT_SHA1 }}
+          # linuxdeploy's AppImage plugin is itself an AppImage, and without FUSE it
+          # fails with exit code 127 unless it unpacks itself instead.
+          APPIMAGE_EXTRACT_AND_RUN: 1
+        run: |
           version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
           release="target/$TARGET/release"
           case "$RUNNER_OS" in
             Windows)
+              if [ -n "$CERT_SHA1" ]; then
+                printf '\n[package.metadata.packager.windows]\ncertificate-thumbprint = "%s"\ntimestamp-url = "http://time.certum.pl"\ntsp = true\n' \
+                  "$CERT_SHA1" >> apps/desktop/Cargo.toml
+              else
+                echo "::warning::CERTUM_CERT_SHA1 is not set, so the Windows installer is not code-signed"
+              fi
               cargo packager -p nuprint-desktop --release --target "$TARGET" -f nsis
               cp "$release"/nuprint-desktop_*-setup.exe "dist/NuPrint_${version}_x64-setup.exe" ;;
             Linux)
@@ -188,6 +296,26 @@ jobs:
               COPYFILE_DISABLE=1 tar -czf "dist/NuPrint_${version}_${arch}.app.tar.gz" -C "$release" NuPrint.app ;;
           esac
           ls -l dist
+
+      # The signed files as a user gets them, unpacked from the finished installer. Closing
+      # SimplySign first ends the signing session.
+      - name: Check Windows signatures
+        if: runner.os == 'Windows' && vars.CERTUM_CERT_SHA1 != ''
+        shell: pwsh
+        env:
+          CERT_SHA1: ${{ vars.CERTUM_CERT_SHA1 }}
+        run: |
+          & "$env:ProgramFiles\Certum\SimplySign Desktop\SimplySignDesktop.exe" /close
+          $installer = (Get-Item dist/*-setup.exe).FullName
+          7z x -y -otarget/signed $installer nuprint-desktop.exe uninstall.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          foreach ($file in "target/signed/nuprint-desktop.exe", "target/signed/uninstall.exe", $installer) {
+            $signature = Get-AuthenticodeSignature $file
+            Write-Host "$(Split-Path $file -Leaf): $($signature.Status), $($signature.SignerCertificate.Subject)"
+            if ($signature.Status -ne "Valid" -or $signature.SignerCertificate.Thumbprint -ne $env:CERT_SHA1 -or -not $signature.TimeStamperCertificate) {
+              throw "$file is not validly signed and timestamped with $env:CERT_SHA1"
+            }
+          }
 
       # The Microsoft Store package, from the same build. It is unsigned, because the Store
       # signs what it publishes, so Windows installs it only from the Store: it is kept as
