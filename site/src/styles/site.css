@@ -93,7 +93,7 @@ a:hover {
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 16px;
+  gap: 16px 6px;
   padding: 14px 0;
   background: var(--cream);
   box-shadow: 0 0 0 100vmax var(--cream);
@@ -106,6 +106,7 @@ html {
 }
 
 .brand {
+  margin-right: auto;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -140,11 +141,11 @@ html {
 }
 
 /*
- * On a narrow screen the links keep to one row, so the sticky nav stays short. The moods
- * are a short scroll down the home page, so that link goes; on the narrowest
- * screens the row scrolls sideways.
+ * On a narrow screen the links to other sites stay beside the logo and the rest keep to
+ * one row below, so the sticky nav stays short. The moods are a short scroll down the
+ * home page, so that link goes.
  */
-@media (max-width: 900px) {
+@media (max-width: 1020px) {
   html {
     scroll-padding-top: 116px;
   }
@@ -155,13 +156,18 @@ html {
   }
 
   .nav-links {
+    order: 1;
     flex-wrap: nowrap;
     gap: 2px;
     width: 100%;
     margin: 0 -10px;
-    overflow-x: auto;
-    scrollbar-width: none;
     font-size: 15px;
+  }
+
+  .nav-out {
+    order: 0;
+    width: auto;
+    margin-left: 0;
   }
 
   .nav-links a {
@@ -175,12 +181,26 @@ html {
 }
 
 @media (max-width: 380px) {
+  .brand {
+    gap: 6px;
+    font-size: 19px;
+  }
+
+  .brand svg {
+    width: 32px;
+    height: 32px;
+  }
+
   .nav-links {
     font-size: 14px;
   }
 
   .nav-links a {
     padding: 8px 7px;
+  }
+
+  .nav-out a {
+    padding: 8px 5px;
   }
 }
 
