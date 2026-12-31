@@ -137,6 +137,9 @@ jobs:
         with:
           key: ${{ matrix.target }}
           save-if: ${{ github.ref == 'refs/heads/master' }}
+          # On a Mac, a cargo-packager from the cache takes about half an hour to start.
+          # Installing it again takes four minutes.
+          cache-bin: ${{ runner.os != 'macOS' }}
 
       # Node runs the update signer and writes the update manifest entries.
       - uses: actions/setup-node@v7
