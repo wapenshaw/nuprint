@@ -1,11 +1,14 @@
-// nuprint.app: a Worker that serves only static files (no Worker code, so every
-// request is a free static-asset request). `npm run build` writes ./dist first.
+// nuprint.app: a Worker that serves static files, which is free for every request. Its
+// code, src/worker.ts, runs only for the video. `npm run build` writes ./dist first.
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "nuprint-site",
   "compatibility_date": "2026-10-01",
+  "main": "src/worker.ts",
   "assets": {
     "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/super-printer.mp4"],
     "not_found_handling": "404-page",
     "html_handling": "auto-trailing-slash"
   },
